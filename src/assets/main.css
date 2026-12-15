@@ -2,24 +2,193 @@
 @tailwind components;
 @tailwind utilities;
 
-/* You can add global styles here if needed */
-body {
-  @apply bg-gray-900 text-gray-200 antialiased;
-  font-family: 'Inter', sans-serif;
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-ink-950 text-[#d7dde3] antialiased;
+  }
+  /* Room for the sticky top bar when jumping to a section. */
+  main section[id] {
+    scroll-margin-top: 7.5rem;
+  }
+  ::selection {
+    background: rgba(124, 242, 176, 0.3);
+    color: #fff;
+  }
+  :focus-visible {
+    outline: 2px solid #7cf2b0;
+    outline-offset: 2px;
+  }
 }
 
-/* Custom scrollbar for a more modern feel (optional) */
+@layer components {
+  /* Frosted panel over the dark field. */
+  .glass {
+    @apply relative rounded-2xl border border-white/[0.09];
+    background: rgba(12, 16, 20, 0.62);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+  /* A quieter tile inside a glass panel. */
+  .tile {
+    @apply rounded-xl border border-white/[0.07] bg-white/[0.025];
+  }
+  .label {
+    @apply font-mono text-[11px] uppercase tracking-[0.08em] text-fog;
+  }
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-mint/40 bg-mint/10 px-4 font-mono text-[13px] text-mint-100 transition-colors hover:bg-mint/20 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-ghost {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-4 font-mono text-[13px] text-haze transition-colors hover:bg-white/[0.08] hover:text-snow;
+  }
+  .link {
+    @apply font-mono text-[12px] text-mint underline decoration-mint/40 underline-offset-4 hover:text-mint-200;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] leading-5;
+  }
+  .chip-high { @apply border-rose-400/30 bg-rose-400/10 text-rose-300; }
+  .chip-medium { @apply border-amber-300/30 bg-amber-300/10 text-amber-200; }
+  .chip-low { @apply border-white/10 bg-white/[0.04] text-haze; }
+  .chip-good { @apply border-mint/30 bg-mint/10 text-mint-200; }
+
+  /* Key/value line with a dotted leader. */
+  .kv {
+    @apply flex items-baseline gap-3 py-[5px] font-mono text-[13px];
+  }
+  .kv > dt {
+    @apply shrink-0 text-fog;
+  }
+  .kv-leader {
+    @apply min-w-[1rem] flex-1 border-b border-dotted border-white/[0.14];
+    transform: translateY(-4px);
+  }
+  .kv > dd {
+    @apply m-0 min-w-0 max-w-[68%] break-words text-right text-[#e9eef2];
+  }
+
+  .field {
+    @apply mt-1 w-full rounded-lg border border-white/10 bg-ink-950/70 px-3 py-2.5 font-mono text-[14px] text-snow placeholder:text-fog/70 focus:border-mint/50 focus:outline-none;
+  }
+
+  .caret {
+    @apply ml-2 inline-block h-[0.82em] w-[0.48em] animate-blink bg-mint align-[-0.06em];
+  }
+}
+
+/* --- Leaflet, dark --- */
+/* OSM's light tiles, inverted and desaturated into a dark map. */
+.leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.35);
+}
+.leaflet-container {
+  background: #0b0e11 !important;
+  font-family: 'Geist Mono', ui-monospace, monospace !important;
+}
+.leaflet-control-attribution {
+  background: rgba(6, 8, 10, 0.7) !important;
+  color: #8f9aa5 !important;
+  font-size: 10px !important;
+  backdrop-filter: blur(6px);
+}
+.leaflet-control-attribution a {
+  color: #b5bec7 !important;
+}
+.leaflet-bar {
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  box-shadow: none !important;
+}
+.leaflet-bar a {
+  background: rgba(12, 16, 20, 0.85) !important;
+  color: #d7dde3 !important;
+  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+  width: 36px !important;
+  height: 36px !important;
+  line-height: 36px !important;
+}
+.leaflet-bar a:hover {
+  background: rgba(30, 38, 46, 0.95) !important;
+}
+.leaflet-tooltip {
+  background: rgba(12, 16, 20, 0.92) !important;
+  color: #e9eef2 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-size: 12px;
+  box-shadow: none !important;
+}
+.leaflet-tooltip-top::before {
+  border-top-color: rgba(12, 16, 20, 0.92) !important;
+}
+
+/* Location pin: a dot with two rings that pulse outward. */
+.loc-pin {
+  position: relative;
+  display: block;
+  width: 18px;
+  height: 18px;
+  --pin: #7cf2b0;
+}
+.loc-pin.is-precise {
+  --pin: #fb7185;
+}
+.loc-pin > span {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+.loc-pin .pin-dot {
+  inset: 4px;
+  background: var(--pin);
+  box-shadow: 0 0 0 2px #06080a, 0 0 18px var(--pin);
+}
+.loc-pin .pin-ring {
+  border: 1px solid var(--pin);
+  animation: loc-ring 2.4s cubic-bezier(.2, .7, .2, 1) infinite;
+}
+.loc-pin .pin-ring.late {
+  animation-delay: 1.2s;
+}
+@keyframes loc-ring {
+  from { transform: scale(0.6); opacity: 0.9; }
+  to { transform: scale(4.5); opacity: 0; }
+}
+
+/* --- Scrollbars --- */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #1f2937; /* bg-gray-800 */
+  background: #06080a;
 }
 ::-webkit-scrollbar-thumb {
-  background: #4b5563; /* bg-gray-600 */
+  background: #1e262d;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #6b7280; /* bg-gray-500 */
+  background: #2c3740;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

@@ -69,12 +69,31 @@ interface FingerprintState {
     components: Record<string, any>;
 }
 
+export interface ClientHintsState {
+    available: boolean;
+    model: string | null;
+    platform: string | null;
+    platformVersion: string | null;
+    architecture: string | null;
+    bitness: string | null;
+    fullVersion: string | null;
+    formFactors: string[] | null;
+}
+
 interface PluginInfo {
     name: string;
     filename: string;
     description: string;
     version?: string;
 }
+
+// JSON.stringify with object keys sorted at every level, so the hash is stable.
+const stableStringify = (value: any): string => {
+    if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+    if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']';
+    const keys = Object.keys(value).sort();
+    return '{' + keys.map(k => JSON.stringify(k) + ':' + stableStringify(value[k])).join(',') + '}';
+};
 
 // Helper function to format bytes
 const formatBytes = (bytes: number, decimals = 2): string => {
@@ -86,7 +105,15 @@ const formatBytes = (bytes: number, decimals = 2): string => {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
 };
 
+let instance: ReturnType<typeof createDigitalFingerprint> | null = null;
+
+// One shared instance: several components read this data, and collection should run once.
 export function useDigitalFingerprint() {
+    if (!instance) instance = createDigitalFingerprint();
+    return instance;
+}
+
+function createDigitalFingerprint() {
     const isLoading = ref(true);
     const ipError = ref<string | null>(null);
 
@@ -241,6 +268,33 @@ export function useDigitalFingerprint() {
 
     const localIPs = ref<string[]>([]);
 
+    const clientHints = reactive<ClientHintsState>({
+        available: false, model: null, platform: null, platformVersion: null,
+        architecture: null, bitness: null, fullVersion: null, formFactors: null
+    });
+
+    // High-entropy client hints: Chrome hands these to any script that asks, no prompt.
+    const getClientHints = async (): Promise<void> => {
+        const uad = (navigator as any).userAgentData;
+        if (!uad?.getHighEntropyValues) return;
+        try {
+            const v = await uad.getHighEntropyValues([
+                'model', 'platformVersion', 'architecture', 'bitness', 'uaFullVersion', 'fullVersionList', 'formFactors'
+            ]);
+            clientHints.model = v.model || null;
+            clientHints.platform = v.platform || null;
+            clientHints.platformVersion = v.platformVersion || null;
+            clientHints.architecture = v.architecture || null;
+            clientHints.bitness = v.bitness || null;
+            const full = (v.fullVersionList || []).find((b: any) => !/Not.?A.?Brand|Chromium/i.test(b.brand));
+            clientHints.fullVersion = full ? `${full.brand} ${full.version}` : (v.uaFullVersion || null);
+            clientHints.formFactors = Array.isArray(v.formFactors) ? v.formFactors : null;
+            clientHints.available = true;
+        } catch (e) {
+            clientHints.available = false;
+        }
+    };
+
     const fingerprint = reactive<FingerprintState>({
         hash: null,
         components: {}
@@ -292,54 +346,46 @@ export function useDigitalFingerprint() {
         }
     };
 
-    // Audio Context Fingerprinting
+    // Audio fingerprinting: render a fixed signal offline. The tiny floating-point
+    // differences in each browser/OS audio stack make the sum a stable identifier.
     const getAudioFingerprint = async (): Promise<string> => {
         if (typeof window === 'undefined') return 'N/A';
-        
-        const AudioContext = (window as any).AudioContext || (window as any).webkitAudioContext;
-        if (!AudioContext) {
+        const Offline = (window as any).OfflineAudioContext || (window as any).webkitOfflineAudioContext;
+        if (!Offline) {
             audioFingerprint.supported = false;
             return 'Not supported';
         }
-        
         try {
-            const context = new AudioContext();
+            const context = new Offline(1, 5000, 44100);
             const oscillator = context.createOscillator();
-            const analyser = context.createAnalyser();
-            const gainNode = context.createGain();
-            const scriptProcessor = context.createScriptProcessor(4096, 1, 1);
-            
             oscillator.type = 'triangle';
             oscillator.frequency.value = 10000;
-            gainNode.gain.value = 0; // Mute
-            
-            oscillator.connect(analyser);
-            analyser.connect(scriptProcessor);
-            scriptProcessor.connect(gainNode);
-            gainNode.connect(context.destination);
-            
+            const compressor = context.createDynamicsCompressor();
+            compressor.threshold.value = -50;
+            compressor.knee.value = 40;
+            compressor.ratio.value = 12;
+            compressor.attack.value = 0;
+            compressor.release.value = 0.25;
+            oscillator.connect(compressor);
+            compressor.connect(context.destination);
             oscillator.start(0);
-            
-            return new Promise((resolve) => {
-                let fingerprint = '';
-                scriptProcessor.onaudioprocess = (event: any) => {
-                    const output = event.inputBuffer.getChannelData(0);
-                    fingerprint = Array.from(output.slice(0, 100))
-                        .map(v => Math.abs(v as any))
-                        .join(',');
-                    
-                    oscillator.stop();
-                    context.close();
-                    audioFingerprint.supported = true;
-                    resolve(fingerprint);
-                };
-                
-                setTimeout(() => {
-                    oscillator.stop();
-                    context.close();
-                    resolve('Timeout');
-                }, 1000);
+
+            const rendered = new Promise<AudioBuffer>((resolve, reject) => {
+                context.oncomplete = (e: any) => resolve(e.renderedBuffer);
+                const p = context.startRendering();
+                if (p && typeof p.catch === 'function') p.catch(reject);
             });
+            const timeout = new Promise<null>(resolve => setTimeout(() => resolve(null), 1500));
+            const buffer = await Promise.race([rendered, timeout]);
+            if (!buffer) {
+                audioFingerprint.supported = false;
+                return 'Timeout';
+            }
+            const data = buffer.getChannelData(0);
+            let sum = 0;
+            for (let i = 4500; i < 5000; i++) sum += Math.abs(data[i]);
+            audioFingerprint.supported = true;
+            return sum.toString();
         } catch (e) {
             audioFingerprint.supported = false;
             return 'Error';
@@ -456,7 +502,15 @@ export function useDigitalFingerprint() {
             // Linux fonts
             'Bitstream Vera Sans Mono', 'DejaVu Sans', 'DejaVu Sans Mono', 'DejaVu Serif',
             'Liberation Mono', 'Liberation Sans', 'Liberation Serif', 'Nimbus Mono L',
-            'Nimbus Roman No9 L', 'Nimbus Sans L', 'Ubuntu', 'Ubuntu Mono'
+            'Nimbus Roman No9 L', 'Nimbus Sans L', 'Ubuntu', 'Ubuntu Mono',
+            // Developer fonts
+            'Fira Code', 'JetBrains Mono', 'Cascadia Code', 'Cascadia Mono', 'Source Code Pro',
+            'Hack', 'Inconsolata', 'SF Mono', 'IBM Plex Mono', 'Roboto Mono', 'Victor Mono',
+            // Adobe Creative Cloud fonts
+            'Myriad Pro', 'Minion Pro', 'Adobe Garamond Pro', 'Adobe Caslon Pro', 'Trajan Pro',
+            'Brush Script Std', 'Lithos Pro',
+            // Microsoft Office fonts (notable when found on macOS or Linux)
+            'Aptos', 'Candara', 'Corbel', 'Constantia'
         ];
         
         const availableFonts: Record<string, boolean> = {};
@@ -632,7 +686,7 @@ export function useDigitalFingerprint() {
     // Generate Fingerprint Hash
     const generateFingerprint = async (data: any): Promise<string> => {
         try {
-            const json = JSON.stringify(data, Object.keys(data).sort());
+            const json = stableStringify(data);
             const msgUint8 = new TextEncoder().encode(json);
             const hashBuffer = await crypto.subtle.digest('SHA-256', msgUint8);
             const hashArray = Array.from(new Uint8Array(hashBuffer));
@@ -1027,6 +1081,7 @@ export function useDigitalFingerprint() {
         localIPs.value = await getLocalIPs();
         await getSpeechVoices();
         plugins.value = getPlugins();
+        await getClientHints();
         
         await checkStorageQuota();
         getSecurityHeaders();
@@ -1051,8 +1106,7 @@ export function useDigitalFingerprint() {
             audio: audioFingerprint.fingerprint,
             webgl: webglFingerprint,
             fonts: Object.keys(fonts.available).filter(font => fonts.available[font]),
-            timezone: timezoneInfo,
-            mediaDevices: mediaDevices,
+            timezone: timezoneInfo.timezone,
             screen: {
                 width: userInfo.screenWidth,
                 height: userInfo.screenHeight,
@@ -1129,6 +1183,7 @@ export function useDigitalFingerprint() {
         speechVoices: readonly(speechVoices),
         localIPs: readonly(localIPs),
         plugins: readonly(plugins),
+        clientHints: readonly(clientHints),
         fingerprint: readonly(fingerprint)
     };
 }

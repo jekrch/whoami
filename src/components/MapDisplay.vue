@@ -1,100 +1,145 @@
 <template>
-  <div id="mapContainer" style="height: 400px; width: 100%;"></div>
+  <div ref="container" class="map-container w-full" :class="height ? '' : 'h-full'" :style="height ? { height: height + 'px' } : undefined"></div>
 </template>
 
-<script lang="ts">
-import { defineComponent, onMounted, ref, watch, nextTick } from 'vue';
+<script setup lang="ts">
+import { onMounted, onUnmounted, ref, watch } from 'vue';
 import 'leaflet/dist/leaflet.css';
-import L, { Map as LeafletMap, Marker as LeafletMarker } from 'leaflet'; // Using specific type imports
+import L, { Map as LeafletMap, Marker as LeafletMarker, LayerGroup } from 'leaflet';
 
-// Optional: Icon fix for Leaflet markers. If your markers don't appear, uncomment and ensure paths are correct.
-// For Vite, you might need to place images in the `public` directory or import them as assets.
-import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
-import markerIcon from 'leaflet/dist/images/marker-icon.png';
-import markerShadow from 'leaflet/dist/images/marker-shadow.png';
-
-delete (L.Icon.Default.prototype as any)._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: markerIcon2x,
-  iconUrl: markerIcon,
-  shadowUrl: markerShadow,
+const props = withDefaults(defineProps<{
+  latitude?: number | null;
+  longitude?: number | null;
+  zoomLevel?: number;
+  // Fixed height in px. Leave it out to fill the parent.
+  height?: number;
+  // Start on the whole world and fly in once the location is known.
+  flyIn?: boolean;
+  // Optional second point: a precise GPS fix to compare with the IP-based guess.
+  preciseLatitude?: number | null;
+  preciseLongitude?: number | null;
+  preciseAccuracy?: number | null;
+}>(), {
+  latitude: null,
+  longitude: null,
+  zoomLevel: 11,
+  height: undefined,
+  flyIn: false,
+  preciseLatitude: null,
+  preciseLongitude: null,
+  preciseAccuracy: null,
 });
 
-export default defineComponent({
-  name: 'MapDisplay',
-  props: {
-    latitude: {
-      type: Number,
-      required: true,
-    },
-    longitude: {
-      type: Number,
-      required: true,
-    },
-    zoomLevel: {
-      type: Number,
-      default: 13,
-    },
-  },
-  setup(props) {
-    const mapInstance = ref<LeafletMap | null>(null);
-    const markerInstance = ref<LeafletMarker | null>(null);
+const container = ref<HTMLElement | null>(null);
+let map: LeafletMap | null = null;
+let marker: LeafletMarker | null = null;
+let preciseLayer: LayerGroup | null = null;
+let resizer: ResizeObserver | null = null;
+let flyTimer: number | undefined;
 
-    onMounted(async () => {
-      // Wait for the next DOM update cycle to ensure 'mapContainer' is definitely in the DOM
-      await nextTick();
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      const mapContainerElement = document.getElementById('mapContainer');
+const pin = (precise = false) => L.divIcon({
+  className: '',
+  html: `<span class="loc-pin${precise ? ' is-precise' : ''}"><span class="pin-ring"></span><span class="pin-ring late"></span><span class="pin-dot"></span></span>`,
+  iconSize: [18, 18],
+  iconAnchor: [9, 9],
+});
 
-      if (mapContainerElement && !mapInstance.value) { // Ensure container exists and map isn't already initialized
-        // 1. Create the map instance directly
-        const localMap = L.map(mapContainerElement).setView( // Pass the element directly
-          [props.latitude, props.longitude],
-          props.zoomLevel
-        );
+const hasPoint = () => props.latitude != null && props.longitude != null;
 
-        // 2. Add tile layer to this local map instance
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        }).addTo(localMap);
+const placeMarker = () => {
+  if (!map || !hasPoint()) return;
+  const at = L.latLng(props.latitude!, props.longitude!);
+  if (marker) marker.setLatLng(at);
+  else {
+    marker = L.marker(at, { icon: pin(), keyboard: false }).addTo(map);
+    if (props.preciseLatitude != null) marker.bindTooltip('Where your IP address says you are', { direction: 'top', offset: [0, -8] });
+  }
+};
 
-        // 3. Add marker to the local map instance
-        const localMarker = L.marker([props.latitude, props.longitude]).addTo(localMap);
-        
-        // 4. Assign the fully initialized map and marker to the Vue refs
-        mapInstance.value = localMap;
-        markerInstance.value = localMarker;
+const frame = (animate: boolean) => {
+  if (!map) return;
+  if (props.preciseLatitude != null && props.preciseLongitude != null) {
+    drawPrecise();
+    return;
+  }
+  if (!hasPoint()) return;
+  const at = L.latLng(props.latitude!, props.longitude!);
+  if (animate && !reducedMotion()) {
+    window.clearTimeout(flyTimer);
+    flyTimer = window.setTimeout(() => map?.flyTo(at, props.zoomLevel, { duration: 2.6, easeLinearity: 0.2 }), 400);
+  } else {
+    map.setView(at, props.zoomLevel);
+  }
+};
 
-      } else if (!mapContainerElement) {
-        console.error("Map container 'mapContainer' not found in the DOM.");
-      }
-    });
+const drawPrecise = () => {
+  if (!map) return;
+  preciseLayer?.remove();
+  preciseLayer = null;
+  if (props.preciseLatitude == null || props.preciseLongitude == null) return;
+  const gps = L.latLng(props.preciseLatitude, props.preciseLongitude);
+  const layers: L.Layer[] = [
+    L.circle(gps, { radius: props.preciseAccuracy || 20, color: '#fb7185', weight: 1, fillOpacity: 0.12 }),
+    L.marker(gps, { icon: pin(true), keyboard: false }).bindTooltip('Your browser\'s precise location', { direction: 'top', offset: [0, -8] }),
+  ];
+  if (hasPoint()) {
+    const ip = L.latLng(props.latitude!, props.longitude!);
+    layers.unshift(L.polyline([ip, gps], { color: '#fb7185', weight: 1.5, dashArray: '4 6' }));
+    map.fitBounds(L.latLngBounds([ip, gps]).pad(0.3), { maxZoom: 16 });
+  } else {
+    map.setView(gps, 15);
+  }
+  preciseLayer = L.layerGroup(layers).addTo(map);
+};
 
-    // Watch for prop changes to update map center and marker
-    watch(() => [props.latitude, props.longitude], ([newLat, newLng]) => {
-      if (mapInstance.value) {
-        mapInstance.value.setView([newLat, newLng], props.zoomLevel);
-      }
-      if (markerInstance.value) {
-        markerInstance.value.setLatLng([newLat, newLng]);
-      }
-    });
+onMounted(() => {
+  if (!container.value) return;
+  map = L.map(container.value, {
+    zoomControl: false,
+    scrollWheelZoom: false,
+    // On touch screens one finger scrolls the page; two fingers pan and zoom the map.
+    dragging: !L.Browser.mobile,
+    worldCopyJump: true,
+    attributionControl: true,
+  });
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  // OpenStreetMap's standard tiles, darkened in CSS (see .leaflet-tile-pane in main.css).
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  }).addTo(map);
 
-    watch(() => props.zoomLevel, (newZoom) => {
-      if (mapInstance.value) {
-        mapInstance.value.setZoom(newZoom);
-      }
-    });
+  if (hasPoint() && !props.flyIn) map.setView([props.latitude!, props.longitude!], props.zoomLevel);
+  else map.setView(hasPoint() ? [props.latitude!, props.longitude!] : [25, 0], 2);
+  placeMarker();
+  frame(props.flyIn);
 
-    return {}; // Nothing needed in template from setup, map is attached to DOM element
-  },
+  resizer = new ResizeObserver(() => map?.invalidateSize());
+  resizer.observe(container.value);
+});
+
+watch(() => [props.latitude, props.longitude], () => {
+  placeMarker();
+  frame(props.flyIn);
+});
+
+watch(() => [props.preciseLatitude, props.preciseLongitude, props.preciseAccuracy], drawPrecise);
+
+watch(() => props.zoomLevel, (zoom) => map?.setZoom(zoom));
+
+onUnmounted(() => {
+  window.clearTimeout(flyTimer);
+  resizer?.disconnect();
+  map?.remove();
+  map = null;
+  marker = null;
 });
 </script>
 
 <style scoped>
-/* Component-specific styles if needed */
-#mapContainer {
-  z-index: 0; /* Or a low value if you have z-index issues with other elements */
+.map-container {
+  z-index: 0;
 }
-
 </style>

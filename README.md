@@ -55,9 +55,23 @@ Once the development server is running (using `bun run dev`), you can access the
 
 The production version, if deployed (e.g., to GitHub Pages), will be available at `https://jekrch.github.io/whoami/`.
 
-## Features / Data Collected
+## Features
 
-The application collects a variety of information to create a digital fingerprint. Key categories include:
+Everything runs in the browser. Nothing collected is sent to a server, apart from the lookups listed below.
+
+* **Your profile:** turns raw signals into plain-language conclusions, each with a confidence level and its evidence. These include likely device model and price tier, location (or the real time zone behind a VPN), languages, occupation hints from installed fonts and extensions, and accessibility-based health inferences. Ends with the ad-segment labels a data broker might assign.
+* **Live behaviour log:** records tab switches, time away, scroll depth, cursor heatmap, clicks and rage clicks, highlighted and copied text, exit intent, idle time and keyboard shortcuts, and shows it in a running log. Includes a typing-rhythm (keystroke dynamics) test that can recognize you on a later visit.
+* **Extension detection:** spots crypto wallets (including via EIP-6963), Grammarly, password managers, developer tools, Dark Reader, Brave and ad blockers from the traces they leave in the page.
+* **VPN leak test:** compares the IP that websites see with the one WebRTC reveals through a STUN server, and the IP's time zone with the system clock's.
+* **Permission lab:** opt-in demos of what a permission grant adds: precise location compared with the IP-based guess on a map, camera, microphone and headphone names, and an autofill form with hidden fields.
+* **Fingerprint:** a stable ID built from canvas, audio, WebGL, fonts, screen and hardware, plus a "does private browsing protect you?" test.
+* **Privacy score:** every exposure ranked by severity, each with a specific fix, plus what you're already doing right.
+
+Third-party requests: `api.ipify.org` and `ipinfo.io` (IP and location), `stun.l.google.com` (WebRTC leak test), and OpenStreetMap tiles.
+
+## Data Collected
+
+The raw signals behind the features above. Key categories include:
 
 * **User Info:**
     * IP Address & Geolocation (City, Region, Country, ISP, Timezone, Latitude, Longitude)
