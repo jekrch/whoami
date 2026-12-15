@@ -2,7 +2,7 @@
   <SectionCard id="section-profile" num="02" tag="profile" title="Your profile"
                subtitle="What this page worked out in the first few seconds. You didn't type anything or click &quot;Allow&quot;.">
     <div class="flex flex-col gap-6 lg:flex-row lg:items-start">
-      <div class="flex-1 space-y-3 text-[18px] font-light leading-relaxed text-[#e9eef2] sm:text-[20px]">
+      <div ref="narrativeEl" class="flex-1 space-y-3 text-[18px] font-light leading-relaxed text-[#e9eef2] sm:text-[20px]">
         <p v-for="(line, i) in narrative" :key="i" class="animate-rise" :style="{ animationDelay: i * 90 + 'ms' }">{{ line }}</p>
       </div>
 
@@ -18,7 +18,7 @@
     </div>
 
     <h3 class="label mt-8 text-mint/90">what we inferred, and why</h3>
-    <div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+    <div ref="gridEl" class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
       <article v-for="(inf, i) in inferences" :key="inf.id"
                class="tile animate-rise p-4" :class="inf.sensitive ? 'border-rose-400/25' : ''"
                :style="{ animationDelay: Math.min(i, 10) * 50 + 'ms' }">
@@ -58,9 +58,18 @@ import { computed, ref } from 'vue';
 import SectionCard from './SectionCard.vue';
 import Collapse from './Collapse.vue';
 import { useInferences } from '../composables/useInferences';
-import { useCountUp, useInView } from '../composables/useMotion';
+import { useCountUp, useHeldOffscreen, useInView } from '../composables/useMotion';
 
-const { inferences, narrative, segments, score } = useInferences();
+const live = useInferences();
+const score = live.score;
+
+// The narrative and the cards keep updating as you browse. Off screen they
+// hold still, so a new card or a rewrapped line doesn't shove the page around.
+const narrativeEl = ref<HTMLElement | null>(null);
+const gridEl = ref<HTMLElement | null>(null);
+const narrative = useHeldOffscreen(() => live.narrative.value, narrativeEl);
+const inferences = useHeldOffscreen(() => live.inferences.value, gridEl);
+const segments = useHeldOffscreen(() => live.segments.value, gridEl);
 
 const scoreTile = ref<HTMLElement | null>(null);
 const shownScore = useCountUp(() => score.value.value, useInView(scoreTile), 1600);

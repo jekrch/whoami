@@ -1,6 +1,6 @@
 // Small motion helpers shared by the page. Every one of them settles instantly
 // when the visitor asks for reduced motion.
-import { onMounted, onUnmounted, reactive, ref, watch, type Ref } from 'vue';
+import { onMounted, onUnmounted, reactive, ref, shallowRef, watch, type Ref } from 'vue';
 
 export const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -42,6 +42,31 @@ export function useInView(target: Ref<Element | null>) {
     onSeen.delete(el);
   });
   return seen;
+}
+
+// ---- Held off screen ------------------------------------------------------
+/**
+ * A copy of `source` that only takes new values while `target` is on screen.
+ * Live content that grows or rewraps above the reader pushes the whole page
+ * down, and browsers without scroll anchoring (Safari, so every iPhone) show
+ * that as a jump mid-scroll. Holding the old value until it's back in view
+ * keeps those changes where the reader can see them.
+ */
+export function useHeldOffscreen<T>(source: () => T, target: Ref<Element | null>): Ref<T> {
+  const held = shallowRef(source()) as Ref<T>;
+  let visible = true;
+  let watcher: IntersectionObserver | null = null;
+  watch(source, (v) => { if (visible) held.value = v; });
+  onMounted(() => {
+    if (!target.value || typeof IntersectionObserver === 'undefined') return;
+    watcher = new IntersectionObserver(([e]) => {
+      visible = e.isIntersecting;
+      if (visible) held.value = source();
+    });
+    watcher.observe(target.value);
+  });
+  onUnmounted(() => watcher?.disconnect());
+  return held;
 }
 
 // ---- Scramble -------------------------------------------------------------

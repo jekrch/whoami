@@ -15,7 +15,8 @@
       <div v-for="tile in tiles" :key="tile.label" class="bg-ink-900/90 p-4 transition-colors duration-300 hover:bg-ink-800/90">
         <dt class="label">{{ tile.label }}</dt>
         <dd class="mt-1 font-mono text-[22px] tabular-nums text-snow">{{ tile.value }}</dd>
-        <dd v-if="tile.note" class="mt-0.5 font-mono text-[11.5px] text-fog">{{ tile.note }}</dd>
+        <!-- Tiles whose note can appear later keep a line for it, so the grid never grows. -->
+        <dd v-if="'note' in tile" class="mt-0.5 font-mono text-[11.5px] text-fog">{{ tile.note || '\u00a0' }}</dd>
       </div>
     </dl>
 
@@ -28,18 +29,22 @@
       <div class="tile p-4 lg:col-span-2">
         <h3 class="font-medium text-snow">What held your attention</h3>
         <p class="mb-3 mt-1 text-[13px] text-haze">Seconds each section spent in the middle of your screen.</p>
-        <TransitionGroup v-if="attention.length" tag="ul" name="rank" class="relative space-y-3">
-          <li v-for="row in attention" :key="row.id" class="animate-rise">
-            <div class="mb-1 flex justify-between gap-2 font-mono text-[12.5px]">
-              <span class="truncate text-[#e9eef2]">{{ row.label }}</span>
-              <span class="shrink-0 tabular-nums text-fog">{{ row.time }}</span>
-            </div>
-            <div class="h-1 rounded-full bg-white/[0.06]">
-              <div class="h-1 rounded-full bg-gradient-to-r from-mint-600 to-mint shadow-[0_0_8px_rgba(124,242,176,.45)] transition-[width] duration-700 ease-[cubic-bezier(.2,.7,.2,1)]" :style="{ width: row.pct + '%' }"></div>
-            </div>
-          </li>
-        </TransitionGroup>
-        <p v-else class="text-[14px] text-fog">Scroll around and this fills in.</p>
+        <!-- Always six rows tall: rows fill in as you reach new sections, and a
+             list that grew would push everything below it down mid-scroll. -->
+        <div class="relative">
+          <TransitionGroup tag="ul" name="rank" class="relative space-y-3">
+            <li v-for="row in attention" :key="row.id" :class="row.empty ? 'invisible' : 'animate-rise'" :aria-hidden="row.empty || undefined">
+              <div class="mb-1 flex justify-between gap-2 font-mono text-[12.5px]">
+                <span class="truncate text-[#e9eef2]">{{ row.label }}</span>
+                <span class="shrink-0 tabular-nums text-fog">{{ row.time }}</span>
+              </div>
+              <div class="h-1 rounded-full bg-white/[0.06]">
+                <div class="h-1 rounded-full bg-gradient-to-r from-mint-600 to-mint shadow-[0_0_8px_rgba(124,242,176,.45)] transition-[width] duration-700 ease-[cubic-bezier(.2,.7,.2,1)]" :style="{ width: row.pct + '%' }"></div>
+              </div>
+            </li>
+          </TransitionGroup>
+          <p v-if="attention[0].empty" class="absolute inset-x-0 top-0 text-[14px] text-fog">Scroll around and this fills in.</p>
+        </div>
       </div>
     </div>
 
@@ -59,6 +64,7 @@ const { state, points, setPaused } = useBehaviorTracker();
 const now = ref(Date.now());
 const canvas = ref<HTMLCanvasElement | null>(null);
 const aspectRatio = ref(`${window.innerWidth} / ${window.innerHeight}`);
+let lastWidth = window.innerWidth;
 // Your screen's shape, capped at 400px tall so a phone's portrait screen doesn't fill the page.
 const canvasStyle = computed(() => {
   const [w, h] = aspectRatio.value.split(' / ').map(Number);
@@ -70,13 +76,13 @@ const tiles = computed(() => {
   const metres = (state.mouseDistancePx / 96) * 0.0254;
   return [
     { label: 'Time on page', value: formatDuration(now.value - state.startedAt) },
-    { label: 'Tab switches', value: state.tabSwitches, note: state.timeAwayMs ? `${formatDuration(state.timeAwayMs)} away` : undefined },
+    { label: 'Tab switches', value: state.tabSwitches, note: state.timeAwayMs ? `${formatDuration(state.timeAwayMs)} away` : '' },
     { label: 'Scroll depth', value: `${state.maxScrollPct}%` },
     { label: 'Cursor travel', value: metres >= 1 ? `${metres.toFixed(1)} m` : `${Math.round(metres * 100)} cm` },
-    { label: 'Clicks', value: state.clicks, note: state.rageClicks ? `${state.rageClicks} rage click${state.rageClicks > 1 ? 's' : ''}` : undefined },
+    { label: 'Clicks', value: state.clicks, note: state.rageClicks ? `${state.rageClicks} rage click${state.rageClicks > 1 ? 's' : ''}` : '' },
     { label: 'Keystrokes', value: state.keypresses, note: 'timing only' },
-    { label: 'Text highlighted', value: state.selections, note: state.copies ? `${state.copies} copied` : undefined },
-    { label: 'Idle spells', value: state.idlePeriods, note: state.exitIntents ? `${state.exitIntents} near-exits` : undefined },
+    { label: 'Text highlighted', value: state.selections, note: state.copies ? `${state.copies} copied` : '' },
+    { label: 'Idle spells', value: state.idlePeriods, note: state.exitIntents ? `${state.exitIntents} near-exits` : '' },
   ];
 });
 
@@ -85,11 +91,14 @@ const sectionLabel = (id: string) => {
   return (h2?.dataset.title || h2?.textContent)?.replace(/\s+/g, ' ').trim() || id;
 };
 
+const ATTENTION_ROWS = 6;
 const attention = computed(() => {
   void now.value; // re-read labels as the page renders
-  const rows = Object.entries(state.sectionDwellMs).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const rows = Object.entries(state.sectionDwellMs).sort((a, b) => b[1] - a[1]).slice(0, ATTENTION_ROWS);
   const max = rows[0]?.[1] || 1;
-  return rows.map(([id, ms]) => ({ id, label: sectionLabel(id), time: formatDuration(ms), pct: Math.max(4, (ms / max) * 100) }));
+  const filled = rows.map(([id, ms]) => ({ id, label: sectionLabel(id), time: formatDuration(ms), pct: Math.max(4, (ms / max) * 100), empty: false }));
+  const blanks = Array.from({ length: ATTENTION_ROWS - filled.length }, (_, i) => ({ id: `empty-${i}`, label: '\u00a0', time: '', pct: 0, empty: true }));
+  return [...filled, ...blanks];
 });
 
 const draw = () => {
@@ -140,7 +149,13 @@ const draw = () => {
   }
 };
 
-const onResize = () => { aspectRatio.value = `${window.innerWidth} / ${window.innerHeight}`; };
+// Phones fire resize whenever the address bar slides in or out while scrolling.
+// Only a change of width (rotating, resizing a desktop window) reshapes the map.
+const onResize = () => {
+  if (window.innerWidth === lastWidth) return;
+  lastWidth = window.innerWidth;
+  aspectRatio.value = `${window.innerWidth} / ${window.innerHeight}`;
+};
 
 onMounted(() => {
   timer = window.setInterval(() => {
