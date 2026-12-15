@@ -2,7 +2,7 @@
   <SectionCard id="section-extensions" num="04" tag="extensions" title="Extensions we can see"
                subtitle="Many extensions inject code or markup into every page you open. Any site can look for those traces, and what you install says a lot about you.">
     <div v-if="items.length" class="grid grid-cols-1 gap-3 md:grid-cols-2">
-      <article v-for="(ext, i) in items" :key="ext.id" class="tile animate-rise p-4" :style="{ animationDelay: i * 60 + 'ms' }">
+      <article v-for="(ext, i) in items" :key="ext.id" class="tile animate-rise p-4 hover:border-mint/20" :style="{ animationDelay: i * 60 + 'ms' }">
         <span class="chip" :class="categoryClass[ext.category] || 'chip-low'">{{ categoryLabel[ext.category] || ext.category }}</span>
         <p class="mt-2 font-medium text-snow">{{ ext.name }}</p>
         <p class="mt-1 text-[14px] text-haze">{{ ext.inference }}</p>

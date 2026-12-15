@@ -561,9 +561,14 @@ function createDigitalFingerprint() {
         if (!window.RTCPeerConnection) return [];
         
         const ips = new Set<string>();
-        const pc = new RTCPeerConnection({ iceServers: [] });
-        
-        pc.createDataChannel('');
+        let pc: RTCPeerConnection;
+        try {
+            // Throws NotAllowedError where WebRTC is disabled (e.g. Brave Tor windows)
+            pc = new RTCPeerConnection({ iceServers: [] });
+            pc.createDataChannel('');
+        } catch {
+            return [];
+        }
         
         return new Promise((resolve) => {
             pc.onicecandidate = (e) => {
@@ -955,6 +960,77 @@ function createDigitalFingerprint() {
         security.referrerPolicy = referrerMeta ? (referrerMeta.getAttribute('content') || 'Empty') : 'Not set (meta)';
     };
 
+    type GeoResult = {
+        ip: string; city?: string; region?: string; country?: string;
+        isp?: string; timezone?: string; latitude?: number; longitude?: number;
+    };
+
+    const fetchJSON = async (url: string, timeoutMs = 6000): Promise<any> => {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+            const res = await fetch(url, { signal: ctrl.signal });
+            if (!res.ok) throw new Error(`${new URL(url).host}: HTTP ${res.status}`);
+            return await res.json();
+        } finally {
+            clearTimeout(timer);
+        }
+    };
+
+    const num = (v: unknown): number | undefined => {
+        const n = typeof v === 'string' ? parseFloat(v) : (v as number);
+        return Number.isFinite(n) ? n : undefined;
+    };
+
+    // Geolocation providers, tried in order. Some (ipinfo in particular) refuse
+    // Tor exit nodes and VPN ranges, and their error replies lack CORS headers,
+    // so the browser reports a CORS failure. Fall through to the next one.
+    const geoProviders: Array<() => Promise<GeoResult>> = [
+        async () => {
+            const d = await fetchJSON('https://ipinfo.io/json');
+            const [lat, lon] = (d.loc || '').split(',');
+            return { ip: d.ip, city: d.city, region: d.region, country: d.country,
+                isp: d.org, timezone: d.timezone, latitude: num(lat), longitude: num(lon) };
+        },
+        async () => {
+            const d = await fetchJSON('https://ipwho.is/');
+            if (d.success === false) throw new Error(`ipwho.is: ${d.message || 'lookup failed'}`);
+            return { ip: d.ip, city: d.city, region: d.region, country: d.country_code,
+                isp: d.connection?.org || d.connection?.isp, timezone: d.timezone?.id,
+                latitude: num(d.latitude), longitude: num(d.longitude) };
+        },
+        async () => {
+            const d = await fetchJSON('https://get.geojs.io/v1/ip/geo.json');
+            return { ip: d.ip, city: d.city, region: d.region, country: d.country_code,
+                isp: d.organization_name || d.organization, timezone: d.timezone,
+                latitude: num(d.latitude), longitude: num(d.longitude) };
+        },
+    ];
+
+    const lookupIP = async (): Promise<GeoResult> => {
+        const errors: string[] = [];
+        for (const provider of geoProviders) {
+            try {
+                const geo = await provider();
+                if (geo.ip) return geo;
+                errors.push('empty response');
+            } catch (e: any) {
+                errors.push(e?.message || String(e));
+            }
+        }
+        // No geolocation available; at least try to show the public IP.
+        try {
+            const d = await fetchJSON('https://api.ipify.org?format=json');
+            if (d.ip) {
+                ipError.value = 'Location lookup failed (common on Tor and some VPNs).';
+                return { ip: d.ip };
+            }
+        } catch (e: any) {
+            errors.push(e?.message || String(e));
+        }
+        throw new Error(errors.join('; '));
+    };
+
     const initializeAllData = async () => {
         isLoading.value = true;
         ipError.value = null;
@@ -967,20 +1043,12 @@ function createDigitalFingerprint() {
 
         // Fetch IP Information
         try {
-            const ipResponse = await fetch('https://api.ipify.org?format=json');
-            if (!ipResponse.ok) throw new Error(`IP API: ${ipResponse.statusText}`);
-            const ipData = await ipResponse.json();
-            userInfo.ipAddress = ipData.ip;
-
-            const infoResponse = await fetch(`https://ipinfo.io/${ipData.ip}/json`);
-            if (!infoResponse.ok) throw new Error(`Location API: ${infoResponse.statusText}`);
-            const data = await infoResponse.json();
-            
-            userInfo.city = data.city; userInfo.region = data.region; userInfo.country = data.country;
-            userInfo.isp = data.org; userInfo.ipTimezone = data.timezone;
-            if (data.loc) {
-                const [lat, long] = data.loc.split(',');
-                userInfo.latitude = parseFloat(lat); userInfo.longitude = parseFloat(long);
+            const geo = await lookupIP();
+            userInfo.ipAddress = geo.ip;
+            userInfo.city = geo.city; userInfo.region = geo.region; userInfo.country = geo.country;
+            userInfo.isp = geo.isp; userInfo.ipTimezone = geo.timezone;
+            if (geo.latitude != null && geo.longitude != null) {
+                userInfo.latitude = geo.latitude; userInfo.longitude = geo.longitude;
             }
         } catch (error: any) {
             console.error("Error fetching IP info:", error);
@@ -1067,24 +1135,35 @@ function createDigitalFingerprint() {
             }, { once: true, passive: true });
         }
 
+        // Each probe is isolated: privacy browsers (Brave, Tor, LibreWolf...) block
+        // or booby-trap many of these APIs, and one throwing must not stall the page.
+        const safely = async <T>(label: string, fn: () => T | Promise<T>): Promise<T | undefined> => {
+            try {
+                return await fn();
+            } catch (e) {
+                console.warn(`${label} probe failed:`, e);
+                return undefined;
+            }
+        };
+
         // Enhanced fingerprinting methods
-        media.webgl = checkWebGLSupport(); 
-        media.webgl2 = checkWebGL2Support(); 
-        checkMediaSupport();
+        media.webgl = (await safely('WebGL', checkWebGLSupport)) ?? 'Error';
+        media.webgl2 = (await safely('WebGL2', checkWebGL2Support)) ?? 'Error';
+        await safely('Media support', checkMediaSupport);
         
         // New fingerprinting techniques
-        canvasFingerprint.fingerprint = getCanvasFingerprint();
-        audioFingerprint.fingerprint = await getAudioFingerprint();
-        getWebGLFingerprint();
-        getTimezoneInfo();
-        await getMediaDevices();
-        localIPs.value = await getLocalIPs();
-        await getSpeechVoices();
-        plugins.value = getPlugins();
-        await getClientHints();
+        canvasFingerprint.fingerprint = (await safely('Canvas', getCanvasFingerprint)) ?? canvasFingerprint.fingerprint;
+        audioFingerprint.fingerprint = (await safely('Audio', getAudioFingerprint)) ?? audioFingerprint.fingerprint;
+        await safely('WebGL fingerprint', getWebGLFingerprint);
+        await safely('Timezone', getTimezoneInfo);
+        await safely('Media devices', getMediaDevices);
+        localIPs.value = (await safely('WebRTC local IPs', getLocalIPs)) ?? [];
+        await safely('Speech voices', getSpeechVoices);
+        plugins.value = (await safely('Plugins', getPlugins)) ?? [];
+        await safely('Client hints', getClientHints);
         
-        await checkStorageQuota();
-        getSecurityHeaders();
+        await safely('Storage', checkStorageQuota);
+        await safely('Security headers', getSecurityHeaders);
 
         try {
             document.cookie = "test_3pc=1; SameSite=None; Secure; Max-Age=10"; // Test cookie
@@ -1093,12 +1172,12 @@ function createDigitalFingerprint() {
             security.thirdPartyCookies = false;
         }
 
-        security.incognito = await detectIncognito();
-        security.adBlocker = await detectAdBlocker();
-        checkCommonFonts();
-        checkAccessibilityPreferences();
-        a11y.screenReader = detectScreenReader();
-        initializeVisitHistory();
+        security.incognito = (await safely('Incognito', detectIncognito)) ?? false;
+        security.adBlocker = (await safely('Ad blocker', detectAdBlocker)) ?? false;
+        await safely('Fonts', checkCommonFonts);
+        await safely('Accessibility', checkAccessibilityPreferences);
+        a11y.screenReader = (await safely('Screen reader', detectScreenReader)) ?? a11y.screenReader;
+        await safely('Visit history', initializeVisitHistory);
 
         // Generate the fingerprint hash
         fingerprint.components = {
@@ -1122,7 +1201,7 @@ function createDigitalFingerprint() {
             plugins: plugins.value.map(p => p.name)
         };
         
-        fingerprint.hash = await generateFingerprint(fingerprint.components);
+        fingerprint.hash = (await safely('Fingerprint hash', () => generateFingerprint(fingerprint.components))) ?? fingerprint.hash;
 
         // Delay performance collection slightly to allow other async ops to settle
         setTimeout(() => {
@@ -1155,7 +1234,10 @@ function createDigitalFingerprint() {
 
     // Initialize data when the composable is first used
     if (typeof window !== 'undefined') {
-        initializeAllData();
+        initializeAllData().catch((e) => {
+            console.error('Data collection failed:', e);
+            isLoading.value = false;
+        });
     } else {
         isLoading.value = false;
     }

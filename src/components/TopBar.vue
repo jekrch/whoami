@@ -1,8 +1,10 @@
 <template>
   <header class="sticky top-0 z-40 border-b border-white/[0.07] bg-ink-950/[0.86] pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150">
+    <span class="pointer-events-none absolute inset-x-0 top-0 h-px origin-left bg-gradient-to-r from-mint/10 via-mint/60 to-mint shadow-[0_0_8px_rgba(124,242,176,.6)]"
+          :style="{ transform: `scaleX(${progress})` }" aria-hidden="true"></span>
     <div class="mx-auto flex max-w-[1180px] flex-wrap items-center gap-x-6 px-4 sm:px-8 lg:flex-nowrap">
-      <a href="#" @click.prevent="toTop" class="flex h-12 items-center font-sans text-[18px] font-medium tracking-[-0.03em] text-snow lg:h-14" aria-label="whoami, back to top">
-        whoami<span class="ml-0.5 text-mint" aria-hidden="true">_</span>
+      <a href="#" @click.prevent="toTop" class="group flex h-12 items-center font-sans text-[18px] font-medium tracking-[-0.03em] text-snow lg:h-14" aria-label="whoami, back to top">
+        <span class="mr-1.5 font-mono text-[14px] text-mint/70 transition-transform duration-300 group-hover:translate-x-0.5" aria-hidden="true">&gt;</span>whoami<span class="ml-0.5 animate-blink text-mint" aria-hidden="true">_</span>
       </a>
       <span class="ml-auto font-mono text-[12px] tabular-nums text-fog lg:hidden">
         on page <span class="text-snow">{{ elapsed }}</span>
@@ -14,9 +16,9 @@
              :aria-current="item.id === activeId ? 'true' : undefined"
              class="flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 font-mono text-[12.5px] transition-colors duration-200 lg:px-2 lg:text-[12px]"
              :class="item.id === activeId ? 'text-snow' : 'text-fog hover:text-haze'">
-            <span class="text-mint/80">{{ item.num }}</span>{{ item.label }}
+            <span class="transition-colors duration-200" :class="item.id === activeId ? 'text-mint' : 'text-mint/50'">{{ item.num }}</span>{{ item.label }}
           </a>
-          <span class="pointer-events-none absolute bottom-0 h-px bg-mint transition-all duration-500 ease-[cubic-bezier(.2,.7,.2,1)]"
+          <span class="pointer-events-none absolute bottom-0 h-px bg-mint shadow-[0_0_10px_rgba(124,242,176,.9)] transition-all duration-500 ease-[cubic-bezier(.2,.7,.2,1)]"
                 :style="{ left: bar.left + 'px', width: bar.width + 'px', opacity: bar.width ? 1 : 0 }"></span>
         </div>
         <!-- Fades that show when the tab strip has more to scroll to. -->
@@ -70,6 +72,18 @@ const place = (smooth = true) => {
   edges();
 };
 
+// How far down the page the reader is, 0 to 1.
+const progress = ref(0);
+let scrollRaf = 0;
+const onScroll = () => {
+  if (scrollRaf) return;
+  scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = 0;
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    progress.value = max > 0 ? Math.min(1, window.scrollY / max) : 0;
+  });
+};
+
 const toTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 
 let timer: number | undefined;
@@ -82,9 +96,13 @@ onMounted(() => {
   document.fonts?.ready.then(() => place(false));
   timer = window.setInterval(() => { now.value = Date.now(); }, 1000);
   window.addEventListener('resize', onResize);
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
 });
 onUnmounted(() => {
   window.clearInterval(timer);
   window.removeEventListener('resize', onResize);
+  window.removeEventListener('scroll', onScroll);
+  cancelAnimationFrame(scrollRaf);
 });
 </script>

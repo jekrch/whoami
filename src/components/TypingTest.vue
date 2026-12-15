@@ -7,7 +7,7 @@
     </p>
 
     <p class="mb-2 select-none break-words font-mono text-[14px] sm:text-[16px]" aria-hidden="true">
-      <span v-for="(ch, i) in PHRASE" :key="i"
+      <span v-for="(ch, i) in PHRASE" :key="i" class="transition-colors duration-150"
             :class="i < typed.length ? (typed[i] === ch ? 'text-mint' : 'text-rose-400 underline') : 'text-fog/70'">{{ ch }}</span>
     </p>
     <label class="sr-only" for="typing-input">Type: {{ PHRASE }}</label>
@@ -46,8 +46,8 @@
       <p class="mb-2 text-[12px] text-haze">How long you held each key (saved profile <span class="inline-block h-2 w-2 rounded-sm bg-fog/70 align-middle"></span>, latest <span class="inline-block h-2 w-2 rounded-sm bg-mint align-middle"></span>)</p>
       <div class="flex h-20 items-end gap-px">
         <div v-for="(ch, i) in PHRASE" :key="i" class="flex h-full flex-1 items-end gap-px" :title="`'${ch}'`">
-          <div class="flex-1 rounded-t-sm bg-fog/50" :style="{ height: barHeight(enrolled.dwell[i]) }"></div>
-          <div v-if="latest" class="flex-1 rounded-t-sm bg-mint/80" :style="{ height: barHeight(latest.dwell[i]) }"></div>
+          <div class="flex-1 rounded-t-sm bg-fog/50 transition-[height] duration-700 ease-[cubic-bezier(.2,.7,.2,1)]" :style="{ height: barHeight(enrolled.dwell[i]) }"></div>
+          <div v-if="latest" class="flex-1 rounded-t-sm bg-mint/80 transition-[height] duration-700 ease-[cubic-bezier(.2,.7,.2,1)]" :style="{ height: barHeight(latest.dwell[i]) }"></div>
         </div>
       </div>
       <div class="mt-0.5 flex gap-px font-mono text-[9px] text-fog">

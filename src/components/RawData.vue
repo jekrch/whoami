@@ -1,7 +1,7 @@
 <template>
   <SectionCard id="section-raw" num="08" tag="raw data" title="The raw data"
                subtitle="The signals everything above was built from. Any website can read all of this, with no prompt.">
-    <div class="grid grid-cols-1 gap-x-12 gap-y-8 lg:grid-cols-2">
+    <div class="stagger grid grid-cols-1 gap-x-12 gap-y-8 lg:grid-cols-2">
       <div>
         <h3 class="label mb-2 text-mint/90">ip &amp; location</h3>
         <dl>
@@ -125,7 +125,7 @@
 
     <div class="mt-8">
       <h3 class="label mb-3 text-mint/90">api support</h3>
-      <ul class="flex flex-wrap gap-2">
+      <ul class="stagger flex flex-wrap gap-2">
         <li v-for="(supported, api) in apiSupport" :key="api" class="chip" :class="supported ? 'chip-good' : 'chip-low'">
           <span aria-hidden="true">{{ supported ? '+' : '–' }}</span>{{ apiName(String(api)) }}<span class="sr-only">{{ supported ? 'supported' : 'not supported' }}</span>
         </li>
@@ -151,7 +151,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(r, i) in performanceMetrics.resources.slice(0, 5)" :key="i" class="border-b border-white/[0.04] last:border-0">
+            <tr v-for="(r, i) in performanceMetrics.resources.slice(0, 5)" :key="i" class="border-b border-white/[0.04] transition-colors last:border-0 hover:bg-white/[0.03]">
               <td class="max-w-[14rem] truncate px-4 py-2 text-haze sm:max-w-md">{{ r.name }}</td>
               <td class="px-4 py-2 text-right tabular-nums text-snow">{{ r.duration }}</td>
               <td class="whitespace-nowrap px-4 py-2 text-right tabular-nums text-fog">{{ r.size }}</td>
@@ -166,9 +166,9 @@
       <transition name="modal-fade">
         <div v-if="modal.open" @click.self="modal.open = false" role="dialog" aria-modal="true" :aria-label="modal.title"
              class="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div class="glass flex max-h-[85vh] w-full max-w-2xl bg-ink-900 flex-col overflow-hidden rounded-b-none sm:rounded-2xl">
+          <div class="modal-panel glass flex max-h-[85vh] w-full max-w-2xl bg-ink-900 flex-col overflow-hidden rounded-b-none sm:rounded-2xl">
             <header class="flex items-center justify-between border-b border-white/[0.07] px-5 py-3">
-              <h3 class="font-mono text-[13px] text-snow">{{ modal.title }}</h3>
+              <h3 class="font-mono text-[13px] text-snow"><span class="mr-2 text-mint" aria-hidden="true">$ cat</span>{{ modal.title }}</h3>
               <button @click="modal.open = false" class="btn-ghost h-10 min-h-0 w-10 px-0" aria-label="Close">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
@@ -245,10 +245,19 @@ onUnmounted(() => document.removeEventListener('keydown', onKey));
 <style scoped>
 .modal-fade-enter-active,
 .modal-fade-leave-active {
-  transition: opacity 0.25s ease;
+  transition: opacity 0.3s ease;
 }
 .modal-fade-enter-from,
 .modal-fade-leave-to {
   opacity: 0;
+}
+/* The panel rises and settles while the backdrop fades. */
+.modal-fade-enter-active .modal-panel,
+.modal-fade-leave-active .modal-panel {
+  transition: transform 0.4s cubic-bezier(.2,.7,.2,1);
+}
+.modal-fade-enter-from .modal-panel,
+.modal-fade-leave-to .modal-panel {
+  transform: translateY(24px) scale(0.97);
 }
 </style>

@@ -1,13 +1,15 @@
 <template>
-  <div class="fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] print:hidden sm:inset-x-auto sm:right-5 sm:bottom-5 sm:p-0">
+  <div class="fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] print:hidden sm:inset-x-auto sm:right-5 sm:bottom-5 sm:p-0 dock-in">
+    <Transition name="dock" mode="out-in">
     <!-- Collapsed: one line with the latest event, so it never covers the page. -->
     <button v-if="!open" @click="open = true" aria-label="Open the live log"
-            class="glass flex min-h-[48px] w-full items-center gap-3 rounded-xl bg-ink-900/[0.94] px-4 py-2.5 text-left font-mono text-[12.5px] text-[#d7dde3] hover:bg-ink-800/80 sm:w-auto sm:max-w-md">
-      <span class="h-2 w-2 shrink-0 rounded-full" :class="state.paused ? 'bg-fog' : 'animate-pulse2 bg-rose-400'"></span>
+            class="glass group flex min-h-[48px] w-full items-center gap-3 rounded-xl bg-ink-900/[0.94] px-4 py-2.5 text-left font-mono text-[12.5px] text-[#d7dde3] transition-[background-color,border-color,box-shadow] duration-300 hover:border-mint/25 hover:bg-ink-800/80 hover:shadow-[0_30px_80px_rgba(0,0,0,.45),0_0_30px_-10px_rgba(124,242,176,.4)] sm:w-auto sm:max-w-md">
+      <span class="h-2 w-2 shrink-0 rounded-full" :class="state.paused ? 'bg-fog' : 'animate-pulse2 bg-rose-400 shadow-[0_0_10px_rgba(251,113,133,.8)]'"></span>
       <Transition name="ticker" mode="out-in">
         <span :key="latest?.id" class="min-w-0 flex-1 truncate">{{ latest?.text || 'live log' }}</span>
       </Transition>
       <span class="shrink-0 tabular-nums text-mint">{{ state.entries.length }}</span>
+      <svg class="h-3.5 w-3.5 shrink-0 text-fog transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:text-haze" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" /></svg>
     </button>
 
     <div v-else class="glass flex max-h-[60vh] bg-ink-900 w-full flex-col overflow-hidden rounded-xl sm:max-h-[52vh] sm:w-[24rem]" role="region" aria-label="Live log">
@@ -34,6 +36,7 @@
         </TransitionGroup>
       </ol>
     </div>
+    </Transition>
   </div>
 </template>
 
@@ -61,6 +64,12 @@ const dot: Record<string, string> = {
 </script>
 
 <style scoped>
+.dock-in { animation: enter-up .7s 1.4s cubic-bezier(.2,.7,.2,1) both; }
+.dock-enter-active, .dock-leave-active {
+  transition: opacity .22s ease, transform .3s cubic-bezier(.2,.7,.2,1);
+  transform-origin: bottom right;
+}
+.dock-enter-from, .dock-leave-to { opacity: 0; transform: translateY(10px) scale(.97); }
 .log-enter-active { transition: all 0.3s ease; }
 .log-enter-from { opacity: 0; transform: translateX(8px); filter: blur(3px); }
 .ticker-enter-active, .ticker-leave-active { transition: all 0.2s ease; }

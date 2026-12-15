@@ -5,10 +5,10 @@
       <FingerprintGlyph :hash="fingerprint.hash" :size="glyphSize" class="mx-auto shrink-0 sm:mx-0" />
       <div class="min-w-0 flex-1">
         <p class="label">your id</p>
-        <p class="mt-1 font-mono text-[30px] font-medium tracking-[0.04em] text-snow sm:text-[38px]">{{ shortId || '…' }}</p>
+        <p ref="idEl" class="glow mt-1 font-mono text-[30px] font-medium tracking-[0.04em] text-snow sm:text-[38px]"><ScrambleText :text="shortId || '…'" :active="idSeen" :duration="1000" /></p>
         <p class="label mt-4">full hash · sha-256</p>
         <div class="mt-1 flex items-start gap-2">
-          <p class="min-w-0 flex-1 break-all font-mono text-[13px] leading-relaxed text-haze">{{ fingerprint.hash || 'computing…' }}</p>
+          <p class="min-w-0 flex-1 break-all font-mono text-[13px] leading-relaxed text-haze"><ScrambleText :text="fingerprint.hash || 'computing…'" :active="idSeen" :duration="1400" glitch-class="text-mint/70" /></p>
           <button v-if="fingerprint.hash" @click="copy" class="btn-ghost shrink-0 px-3" :aria-label="copied ? 'Copied' : 'Copy the full hash'">
             {{ copied ? 'copied' : 'copy' }}
           </button>
@@ -28,10 +28,11 @@
     </div>
 
     <button @click="open = !open" class="link mt-5 inline-flex min-h-[44px] items-center gap-2" :aria-expanded="open">
-      <svg class="h-3 w-3 transition-transform" :class="{ 'rotate-90': open }" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+      <svg class="h-3 w-3 transition-transform duration-300" :class="{ 'rotate-90': open }" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
       {{ open ? 'hide' : 'show' }} how it's computed
     </button>
-    <ol v-if="open" class="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
+    <Collapse :show="open">
+    <ol class="grid grid-cols-1 gap-3 pt-3 lg:grid-cols-2">
       <li v-for="(step, i) in steps" :key="step.title" class="tile animate-rise p-4" :style="{ animationDelay: i * 60 + 'ms' }">
         <p class="font-mono text-[13px] text-snow"><span class="text-mint">{{ String(i + 1).padStart(2, '0') }}</span> {{ step.title }}</p>
         <p class="mt-1 text-[13px] text-haze">{{ step.intro }}</p>
@@ -40,6 +41,7 @@
         </ul>
       </li>
     </ol>
+    </Collapse>
   </SectionCard>
 </template>
 
@@ -47,9 +49,14 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import SectionCard from './SectionCard.vue';
 import FingerprintGlyph from './FingerprintGlyph.vue';
+import ScrambleText from './ScrambleText.vue';
+import Collapse from './Collapse.vue';
 import { useDigitalFingerprint } from '../composables/useDigitalFingerprint';
+import { useInView } from '../composables/useMotion';
 
 const { fingerprint } = useDigitalFingerprint();
+const idEl = ref<HTMLElement | null>(null);
+const idSeen = useInView(idEl);
 
 const shortId = computed(() => fingerprint.hash ? fingerprint.hash.slice(0, 12).match(/.{4}/g)!.join('-') : '');
 const open = ref(false);

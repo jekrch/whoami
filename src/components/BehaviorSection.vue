@@ -11,8 +11,8 @@
       {{ state.paused ? 'Resume' : 'Pause' }} recording
     </button>
 
-    <dl class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.07] md:grid-cols-4">
-      <div v-for="tile in tiles" :key="tile.label" class="bg-ink-900/90 p-4">
+    <dl class="stagger grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.07] md:grid-cols-4">
+      <div v-for="tile in tiles" :key="tile.label" class="bg-ink-900/90 p-4 transition-colors duration-300 hover:bg-ink-800/90">
         <dt class="label">{{ tile.label }}</dt>
         <dd class="mt-1 font-mono text-[22px] tabular-nums text-snow">{{ tile.value }}</dd>
         <dd v-if="tile.note" class="mt-0.5 font-mono text-[11.5px] text-fog">{{ tile.note }}</dd>
@@ -28,17 +28,17 @@
       <div class="tile p-4 lg:col-span-2">
         <h3 class="font-medium text-snow">What held your attention</h3>
         <p class="mb-3 mt-1 text-[13px] text-haze">Seconds each section spent in the middle of your screen.</p>
-        <ul v-if="attention.length" class="space-y-3">
-          <li v-for="row in attention" :key="row.id">
+        <TransitionGroup v-if="attention.length" tag="ul" name="rank" class="relative space-y-3">
+          <li v-for="row in attention" :key="row.id" class="animate-rise">
             <div class="mb-1 flex justify-between gap-2 font-mono text-[12.5px]">
               <span class="truncate text-[#e9eef2]">{{ row.label }}</span>
               <span class="shrink-0 tabular-nums text-fog">{{ row.time }}</span>
             </div>
             <div class="h-1 rounded-full bg-white/[0.06]">
-              <div class="h-1 rounded-full bg-mint transition-[width] duration-700" :style="{ width: row.pct + '%' }"></div>
+              <div class="h-1 rounded-full bg-gradient-to-r from-mint-600 to-mint shadow-[0_0_8px_rgba(124,242,176,.45)] transition-[width] duration-700 ease-[cubic-bezier(.2,.7,.2,1)]" :style="{ width: row.pct + '%' }"></div>
             </div>
           </li>
-        </ul>
+        </TransitionGroup>
         <p v-else class="text-[14px] text-fog">Scroll around and this fills in.</p>
       </div>
     </div>
@@ -80,8 +80,10 @@ const tiles = computed(() => {
   ];
 });
 
-const sectionLabel = (id: string) =>
-  document.getElementById(id)?.querySelector('h2')?.textContent?.replace(/\s+/g, ' ').trim() || id;
+const sectionLabel = (id: string) => {
+  const h2 = document.getElementById(id)?.querySelector('h2');
+  return (h2?.dataset.title || h2?.textContent)?.replace(/\s+/g, ' ').trim() || id;
+};
 
 const attention = computed(() => {
   void now.value; // re-read labels as the page renders
@@ -154,3 +156,8 @@ onUnmounted(() => {
   window.removeEventListener('resize', onResize);
 });
 </script>
+
+<style scoped>
+/* Rows slide when the ranking changes. */
+.rank-move { transition: transform .6s cubic-bezier(.2,.7,.2,1); }
+</style>

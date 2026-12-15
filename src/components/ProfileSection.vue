@@ -6,14 +6,14 @@
         <p v-for="(line, i) in narrative" :key="i" class="animate-rise" :style="{ animationDelay: i * 90 + 'ms' }">{{ line }}</p>
       </div>
 
-      <a href="#section-score" @click.prevent="scrollTo('section-score')"
-         class="tile group block shrink-0 p-4 transition-colors hover:bg-white/[0.05] lg:w-56">
+      <a ref="scoreTile" href="#section-score" @click.prevent="scrollTo('section-score')"
+         class="tile group block shrink-0 animate-rise p-4 [animation-delay:300ms] hover:border-mint/25 hover:bg-white/[0.05] lg:w-56">
         <p class="label">privacy score</p>
         <p class="mt-1 font-mono text-[44px] font-medium leading-none tabular-nums" :class="scoreStyle">
-          {{ score.value }}<span class="text-[18px] text-fog">/100</span>
+          {{ shownScore }}<span class="text-[18px] text-fog">/100</span>
         </p>
         <p class="mt-2 text-[14px] font-medium" :class="scoreStyle">{{ score.grade }}</p>
-        <p class="link mt-3 inline-block group-hover:text-mint-200">how to fix it ↓</p>
+        <p class="link mt-3 inline-block group-hover:text-mint-200">how to fix it <span class="inline-block transition-transform duration-300 group-hover:translate-y-0.5">↓</span></p>
       </a>
     </div>
 
@@ -32,20 +32,22 @@
         <p v-if="inf.detail" class="mt-1.5 text-[14px] text-haze">{{ inf.detail }}</p>
         <button v-if="inf.evidence.length" @click="toggle(inf.id)" :aria-expanded="open.has(inf.id)"
                 class="link mt-1 inline-flex min-h-[40px] items-center gap-1.5">
-          <svg class="h-3 w-3 transition-transform" :class="{ 'rotate-90': open.has(inf.id) }" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+          <svg class="h-3 w-3 transition-transform duration-300" :class="{ 'rotate-90': open.has(inf.id) }" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
           evidence ({{ inf.evidence.length }})
         </button>
-        <ul v-if="open.has(inf.id)" class="mt-1 space-y-1">
-          <li v-for="(e, j) in inf.evidence" :key="j" class="animate-rise break-words rounded-md bg-black/25 px-2.5 py-1.5 font-mono text-[12px] text-haze">{{ e }}</li>
-        </ul>
+        <Collapse :show="open.has(inf.id)">
+          <ul class="space-y-1 pt-1">
+            <li v-for="(e, j) in inf.evidence" :key="j" class="animate-rise break-words rounded-md border-l border-mint/40 bg-black/25 px-2.5 py-1.5 font-mono text-[12px] text-haze" :style="{ animationDelay: j * 40 + 'ms' }"><span class="mr-1.5 text-mint/60" aria-hidden="true">›</span>{{ e }}</li>
+          </ul>
+        </Collapse>
       </article>
     </div>
 
     <div v-if="segments.length" class="mt-8">
       <h3 class="label text-mint/90">how an ad network might label you</h3>
       <p class="mb-3 mt-1 text-[14px] text-haze">Data brokers sell audiences with labels like these. Advertisers buy them to decide who sees which ads and prices.</p>
-      <div class="flex flex-wrap gap-2">
-        <span v-for="s in segments" :key="s" class="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 font-mono text-[13px] text-[#e9eef2]">{{ s }}</span>
+      <div class="stagger flex flex-wrap gap-2">
+        <span v-for="s in segments" :key="s" class="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 font-mono text-[13px] text-[#e9eef2] transition-colors duration-300 hover:border-mint/30 hover:text-snow">{{ s }}</span>
       </div>
     </div>
   </SectionCard>
@@ -54,9 +56,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import SectionCard from './SectionCard.vue';
+import Collapse from './Collapse.vue';
 import { useInferences } from '../composables/useInferences';
+import { useCountUp, useInView } from '../composables/useMotion';
 
 const { inferences, narrative, segments, score } = useInferences();
+
+const scoreTile = ref<HTMLElement | null>(null);
+const shownScore = useCountUp(() => score.value.value, useInView(scoreTile), 1600);
 
 const open = ref(new Set<string>());
 const toggle = (id: string) => {

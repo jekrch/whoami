@@ -2,16 +2,16 @@
   <SectionCard id="section-score" num="09" tag="what to do" title="What to do about it"
                subtitle="Every finding on this page, ranked by how much it exposes you, with a specific fix. Change something, then re-scan to see your score move.">
     <div class="mb-6 flex flex-col gap-6 sm:flex-row sm:items-center">
-      <div class="relative mx-auto h-36 w-36 shrink-0 sm:mx-0">
+      <div ref="ring" class="relative mx-auto h-36 w-36 shrink-0 sm:mx-0">
         <svg viewBox="0 0 120 120" class="h-full w-full -rotate-90" aria-hidden="true">
-          <circle cx="60" cy="60" r="56" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1" stroke-dasharray="2 5" />
+          <circle cx="60" cy="60" r="56" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1" stroke-dasharray="2 5" class="origin-center animate-[spin_40s_linear_infinite]" />
           <circle cx="60" cy="60" r="48" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="6" />
           <circle cx="60" cy="60" r="48" fill="none" :stroke="ringColor" stroke-width="6" stroke-linecap="round"
-                  :stroke-dasharray="circumference" :stroke-dashoffset="circumference * (1 - score.value / 100)"
-                  class="transition-all duration-1000 ease-out" />
+                  :stroke-dasharray="circumference" :stroke-dashoffset="circumference * (1 - shown / 100)"
+                  :style="{ filter: `drop-shadow(0 0 6px ${ringColor})`, transition: 'stroke .6s' }" />
         </svg>
         <div class="absolute inset-0 flex flex-col items-center justify-center">
-          <span class="font-mono text-[36px] font-medium leading-none tabular-nums text-snow">{{ score.value }}</span>
+          <span class="font-mono text-[36px] font-medium leading-none tabular-nums text-snow">{{ shown }}</span>
           <span class="label mt-1">of 100</span>
         </div>
       </div>
@@ -26,13 +26,13 @@
     </div>
 
     <ol class="space-y-3">
-      <li v-for="(e, i) in sorted" :key="e.id" class="tile animate-rise p-4" :style="{ animationDelay: Math.min(i, 10) * 50 + 'ms' }">
+      <li v-for="(e, i) in sorted" :key="e.id" class="tile group animate-rise p-4" :style="{ animationDelay: Math.min(i, 10) * 50 + 'ms' }">
         <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
           <span class="chip w-fit shrink-0" :class="severityClass[e.severity]">{{ e.severity }}</span>
           <div class="min-w-0">
             <p class="font-medium text-snow">{{ e.title }}</p>
             <p class="mt-1 text-[14px] text-haze">{{ e.detail }}</p>
-            <p class="mt-2 text-[14px] text-mint-100"><span class="font-mono text-mint">fix →</span> {{ e.fix }}</p>
+            <p class="mt-2 text-[14px] text-mint-100"><span class="font-mono text-mint">fix <span class="inline-block transition-transform duration-300 group-hover:translate-x-1">→</span></span> {{ e.fix }}</p>
           </div>
         </div>
       </li>
@@ -40,7 +40,7 @@
 
     <div v-if="strengths.length" class="mt-8">
       <h3 class="label mb-3 text-mint/90">what you're already doing right</h3>
-      <ul class="grid grid-cols-1 gap-2 md:grid-cols-2">
+      <ul class="stagger grid grid-cols-1 gap-2 md:grid-cols-2">
         <li v-for="s in strengths" :key="s.id" class="flex gap-3 rounded-lg border border-mint/20 bg-mint/[0.05] px-3 py-2.5">
           <span class="mt-0.5 font-mono text-mint" aria-hidden="true">✓</span>
           <div>
@@ -65,11 +65,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import SectionCard from './SectionCard.vue';
 import { useInferences } from '../composables/useInferences';
+import { useCountUp, useInView } from '../composables/useMotion';
 
 const { exposures, strengths, score } = useInferences();
+
+const ring = ref<HTMLElement | null>(null);
+const shown = useCountUp(() => score.value.value, useInView(ring), 1800);
 
 const circumference = 2 * Math.PI * 48;
 const order = { high: 0, medium: 1, low: 2 };

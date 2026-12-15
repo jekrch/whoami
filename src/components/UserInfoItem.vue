@@ -6,22 +6,25 @@
     <div class="mx-auto max-w-[1180px] px-3 pb-32 sm:px-8">
       <header class="flex flex-wrap items-end justify-between gap-x-10 gap-y-6 px-1 pb-6 pt-8 sm:px-0 sm:pb-8 sm:pt-14">
         <div>
-          <h1 class="text-[44px] font-medium leading-none tracking-[-0.045em] text-snow sm:text-[60px]">whoami<span class="caret" aria-hidden="true"></span></h1>
-          <p class="mt-3 max-w-xl text-[15px] text-haze sm:text-[17px]">Everything this page worked out about you, without asking.</p>
+          <p class="mb-3 font-mono text-[12.5px] text-fog sm:text-[13px]" aria-hidden="true">
+            <span class="text-mint">visitor</span><span class="text-white/30">@</span><span class="text-haze">{{ host }}</span><span class="text-white/30">:~$</span>&nbsp;<span class="text-[#e9eef2]">{{ prompt.typed.value }}</span><span v-if="!prompt.done.value" class="ml-px inline-block h-[1.05em] w-[0.55em] translate-y-[2px] bg-mint/80"></span>
+          </p>
+          <h1 class="glow text-[44px] font-medium leading-none tracking-[-0.045em] text-snow sm:text-[60px]"><ScrambleText text="whoami" :active="prompt.done.value" :duration="700" /><span class="caret" aria-hidden="true"></span></h1>
+          <p class="mt-3 max-w-xl animate-rise text-[15px] text-haze [animation-delay:900ms] sm:text-[17px]">Everything this page worked out about you, without asking.</p>
         </div>
         <dl class="flex flex-wrap gap-x-8 gap-y-4 font-mono">
-          <div>
+          <div class="animate-rise" style="animation-delay: 1000ms">
             <dt class="label">events logged</dt>
             <dd class="mt-1 text-[20px] tabular-nums text-snow">{{ tracker.state.entries.length }}</dd>
           </div>
-          <div>
+          <div class="animate-rise" style="animation-delay: 1080ms">
             <dt class="label">fingerprint</dt>
-            <dd class="mt-1 text-[20px] tabular-nums text-snow">{{ fingerprint.hash ? fingerprint.hash.slice(0, 4) + '·' + fingerprint.hash.slice(4, 8) : '…' }}</dd>
+            <dd class="mt-1 text-[20px] tabular-nums text-snow"><ScrambleText :text="fingerprint.hash ? fingerprint.hash.slice(0, 4) + '·' + fingerprint.hash.slice(4, 8) : '…'" :duration="800" /></dd>
           </div>
-          <div>
+          <div class="animate-rise" style="animation-delay: 1160ms">
             <dt class="label">privacy score</dt>
             <dd class="mt-1 text-[20px] tabular-nums">
-              <a v-if="!isLoading" href="#section-score" @click.prevent="go('section-score')" class="text-snow underline decoration-white/20 underline-offset-4 hover:decoration-mint">{{ score.value }}<span class="text-fog">/100</span></a>
+              <a v-if="!isLoading" href="#section-score" @click.prevent="go('section-score')" class="text-snow underline decoration-white/20 underline-offset-4 transition-colors hover:decoration-mint">{{ shownScore }}<span class="text-fog">/100</span></a>
               <span v-else class="text-snow">…</span>
             </dd>
           </div>
@@ -31,10 +34,20 @@
       <main class="flex flex-col gap-5 sm:gap-8">
         <HeroLocation />
 
-        <section v-if="isLoading" class="glass flex flex-col items-start gap-2 px-5 py-8 sm:px-7" aria-live="polite">
-          <p class="label"><span class="text-mint">02–09</span> reading</p>
-          <p class="text-[22px] font-medium tracking-[-0.02em] text-snow">Reading your browser<span class="caret" aria-hidden="true"></span></p>
-          <p class="text-[14px] text-haze">Fonts, graphics, audio, screen, network and your IP address. This takes a second or two.</p>
+        <section v-if="isLoading" class="glass relative flex flex-col items-start overflow-hidden px-5 py-7 sm:px-7" aria-live="polite">
+          <p class="label"><span class="text-mint">02–09</span> <span class="text-white/20" aria-hidden="true">/</span> reading</p>
+          <p class="mt-2 text-[22px] font-medium tracking-[-0.02em] text-snow">Reading your browser<span class="caret" aria-hidden="true"></span></p>
+          <p class="mt-2 text-[14px] text-haze">Fonts, graphics, audio, screen, network and your IP address. This takes a second or two.</p>
+          <ul class="mt-5 w-full space-y-1.5 font-mono text-[12.5px]" aria-hidden="true">
+            <li v-for="(probe, i) in probes" :key="probe[0]" class="flex animate-rise gap-3" :style="{ animationDelay: 120 + i * 110 + 'ms' }">
+              <span class="w-3 text-mint">{{ SPIN[(spin + i) % SPIN.length] }}</span>
+              <span class="w-16 shrink-0 text-haze">{{ probe[0] }}</span>
+              <span class="truncate text-fog">{{ probe[1] }}</span>
+            </li>
+          </ul>
+          <div class="mt-6 h-px w-full overflow-hidden bg-white/[0.06]" aria-hidden="true">
+            <div class="h-full w-1/3 animate-[scan-x_1.4s_cubic-bezier(.4,0,.2,1)_infinite] bg-gradient-to-r from-transparent via-mint to-transparent"></div>
+          </div>
         </section>
 
         <template v-else>
@@ -65,7 +78,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import Backdrop from './Backdrop.vue';
 import TopBar from './TopBar.vue';
 import HeroLocation from './HeroLocation.vue';
@@ -78,10 +91,12 @@ import FingerprintSection from './FingerprintSection.vue';
 import RawData from './RawData.vue';
 import PrivacyScore from './PrivacyScore.vue';
 import LiveLog from './LiveLog.vue';
+import ScrambleText from './ScrambleText.vue';
 import { useDigitalFingerprint } from '../composables/useDigitalFingerprint';
 import { useBehaviorTracker } from '../composables/useBehaviorTracker';
 import { useExtensionDetection } from '../composables/useExtensionDetection';
 import { useInferences } from '../composables/useInferences';
+import { useCountUp, useSpotlight, useTypewriter } from '../composables/useMotion';
 
 // Start watching right away, so the log covers the loading screen too.
 const tracker = useBehaviorTracker();
@@ -89,6 +104,28 @@ useExtensionDetection();
 
 const { isLoading, fingerprint } = useDigitalFingerprint();
 const { score } = useInferences();
+
+useSpotlight();
+const host = location.hostname || 'localhost';
+const prompt = useTypewriter('./whoami --all', { delay: 250, speed: 42 });
+const shownScore = useCountUp(() => score.value.value, computed(() => !isLoading.value), 1600);
+
+// A boot log for the loading screen: what is being read, each with a spinner.
+const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
+const probes = [
+  ['canvas', 'drawing hidden text and shapes'],
+  ['webgl', 'asking the GPU for its name'],
+  ['audio', 'rendering a silent waveform'],
+  ['fonts', 'measuring 60+ typefaces'],
+  ['screen', 'size, depth, pixel ratio'],
+  ['network', 'connection type and IP lookup'],
+];
+const spin = ref(0);
+let spinTimer: number | undefined;
+watch(isLoading, (loading) => {
+  window.clearInterval(spinTimer);
+  if (loading) spinTimer = window.setInterval(() => { spin.value++; }, 90);
+}, { immediate: true });
 
 const navItems = [
   { id: 'section-location', num: '01', label: 'location' },
@@ -137,5 +174,8 @@ watch(isLoading, (loading) => {
 });
 
 onMounted(observe);
-onUnmounted(() => observer?.disconnect());
+onUnmounted(() => {
+  observer?.disconnect();
+  window.clearInterval(spinTimer);
+});
 </script>

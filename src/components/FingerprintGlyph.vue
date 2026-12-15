@@ -1,14 +1,39 @@
 <template>
   <!-- A 7×7 mirrored pattern drawn from the first 28 bits of the fingerprint hash.
        The same browser gets the same shape. -->
-  <div role="img" :aria-label="hash ? 'Pattern drawn from your fingerprint hash' : 'Fingerprint not ready'"
-       class="grid grid-cols-7" :style="{ width: size + 'px', gap: gap + 'px' }">
-    <span v-for="(on, i) in cells" :key="(hash || '') + i"
-          class="aspect-square animate-rise rounded-[3px]"
-          :class="on ? 'bg-mint shadow-[0_0_12px_rgba(124,242,176,.35)]' : 'bg-white/[0.05]'"
-          :style="{ animationDelay: (150 + i * 14) + 'ms' }"></span>
+  <div class="group relative" :style="{ width: size + 'px' }">
+    <div role="img" :aria-label="hash ? 'Pattern drawn from your fingerprint hash' : 'Fingerprint not ready'"
+         class="grid grid-cols-7" :style="{ gap: gap + 'px' }">
+      <span v-for="(on, i) in cells" :key="(hash || '') + i"
+            class="aspect-square animate-rise rounded-[3px] transition-[background-color,box-shadow,transform] duration-300"
+            :class="on ? 'bg-mint shadow-[0_0_12px_rgba(124,242,176,.35)] group-hover:shadow-[0_0_18px_rgba(124,242,176,.6)]' : 'bg-white/[0.05] group-hover:bg-white/[0.08]'"
+            :style="{ animationDelay: (150 + i * 14) + 'ms' }"></span>
+    </div>
+    <!-- A scan line that passes over the pattern now and then. -->
+    <span v-if="hash" class="glyph-scan" aria-hidden="true"></span>
   </div>
 </template>
+
+<style scoped>
+.glyph-scan {
+  position: absolute;
+  inset-inline: -6px;
+  top: 0;
+  height: 2px;
+  pointer-events: none;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #dcfdeb, transparent);
+  box-shadow: 0 0 14px 2px rgba(124, 242, 176, 0.5);
+  opacity: 0;
+  animation: glyph-scan 5s 1.4s cubic-bezier(.45, 0, .55, 1) infinite;
+}
+@keyframes glyph-scan {
+  0% { top: 0; opacity: 0; }
+  6% { opacity: 0.9; }
+  34% { top: 100%; opacity: 0.9; }
+  40%, 100% { top: 100%; opacity: 0; }
+}
+</style>
 
 <script setup lang="ts">
 import { computed } from 'vue';

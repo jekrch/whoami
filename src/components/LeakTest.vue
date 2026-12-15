@@ -1,12 +1,12 @@
 <template>
   <SectionCard id="section-leak" num="05" tag="leak test" title="Does your VPN actually hide you?"
                subtitle="A VPN changes the IP address websites see. Two things often give you away anyway: WebRTC, which can reveal another address, and your computer's clock.">
-    <div class="mb-5 rounded-xl border p-4" :class="banner.class" aria-live="polite">
-      <p class="font-medium text-snow">{{ banner.title }}</p>
+    <div class="mb-5 rounded-xl border p-4 transition-[background-color,border-color] duration-700" :class="banner.class" aria-live="polite">
+      <p class="font-medium text-snow"><ScrambleText :text="banner.title" :duration="600" /></p>
       <p class="mt-1 text-[14px] text-haze">{{ banner.detail }}</p>
     </div>
 
-    <dl class="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.07] md:grid-cols-3">
+    <dl class="stagger grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.07] md:grid-cols-3">
       <div class="bg-ink-900/90 p-4">
         <dt class="label">what websites see · http</dt>
         <dd class="mt-1 break-all font-mono text-[17px] text-snow">{{ userInfo.ipAddress || '…' }}</dd>
@@ -52,6 +52,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import SectionCard from './SectionCard.vue';
+import ScrambleText from './ScrambleText.vue';
 import { useWebRTCLeak } from '../composables/useWebRTCLeak';
 import { useDigitalFingerprint } from '../composables/useDigitalFingerprint';
 import { useInferences } from '../composables/useInferences';
