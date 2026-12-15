@@ -6,6 +6,13 @@ module.exports = {
   ],
   theme: {
     extend: {
+      // Tighter corners than Tailwind's defaults: boxier, closer to a terminal.
+      borderRadius: {
+        md: '4px',
+        lg: '6px',
+        xl: '8px',
+        '2xl': '10px',
+      },
       fontFamily: {
         sans: ['Geist', 'system-ui', 'sans-serif'],
         mono: ['"Geist Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],

@@ -1,9 +1,8 @@
 <template>
   <!-- Decoration only: a glow overhead, a perspective grid floor, a slowly turning
-       wireframe cube, a soft light that trails the cursor, and film grain. -->
+       wireframe cube, and film grain. -->
   <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
     <div class="aurora"></div>
-    <div ref="spot" class="spot"></div>
     <div class="floor">
       <div class="floor-grid"></div>
     </div>
@@ -22,43 +21,6 @@
   </div>
 </template>
 
-<script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue';
-import { reducedMotion } from '../composables/useMotion';
-
-// The glow eases after the cursor rather than sticking to it.
-const spot = ref<HTMLElement | null>(null);
-let target = { x: 0, y: 0 };
-let pos = { x: 0, y: 0 };
-let raf = 0;
-
-const step = () => {
-  pos.x += (target.x - pos.x) * 0.08;
-  pos.y += (target.y - pos.y) * 0.08;
-  if (spot.value) spot.value.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0)`;
-  raf = Math.abs(target.x - pos.x) + Math.abs(target.y - pos.y) > 0.5 ? requestAnimationFrame(step) : 0;
-};
-
-const onMove = (e: PointerEvent) => {
-  target = { x: e.clientX, y: e.clientY };
-  if (spot.value && !spot.value.classList.contains('on')) {
-    pos = { ...target };
-    spot.value.classList.add('on');
-  }
-  if (!raf) raf = requestAnimationFrame(step);
-};
-
-const enabled = () => window.matchMedia('(hover: hover) and (pointer: fine)').matches && !reducedMotion();
-
-onMounted(() => {
-  if (enabled()) window.addEventListener('pointermove', onMove, { passive: true });
-});
-onUnmounted(() => {
-  window.removeEventListener('pointermove', onMove);
-  cancelAnimationFrame(raf);
-});
-</script>
-
 <style scoped>
 .aurora {
   position: absolute;
@@ -73,21 +35,6 @@ onUnmounted(() => {
 @keyframes breathe {
   from { opacity: 0.65; transform: translateX(-50%) scale(1); }
   to { opacity: 1; transform: translateX(-53%) scale(1.08); }
-}
-.spot {
-  position: absolute;
-  left: -320px;
-  top: -320px;
-  width: 640px;
-  height: 640px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(124, 242, 176, 0.075), rgba(124, 242, 176, 0.02) 35%, transparent 65%);
-  opacity: 0;
-  transition: opacity 1.2s;
-  will-change: transform;
-}
-.spot.on {
-  opacity: 1;
 }
 .grain {
   position: absolute;

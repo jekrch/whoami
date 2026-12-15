@@ -1,5 +1,5 @@
 <template>
-  <section id="section-location" ref="root" class="glass spotlight reveal overflow-hidden" :class="{ 'is-revealed': revealed }">
+  <section id="section-location" ref="root" class="glass reveal overflow-hidden" :class="{ 'is-revealed': revealed }">
     <h2 class="sr-only">Your apparent location</h2>
     <span class="hud" aria-hidden="true"></span>
     <div class="relative md:min-h-[480px]">

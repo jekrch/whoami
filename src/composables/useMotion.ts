@@ -143,28 +143,3 @@ export function useTypewriter(text: string, { delay = 0, speed = 38 } = {}) {
   onUnmounted(() => window.clearTimeout(timer));
   return { typed, done };
 }
-
-// ---- Spotlight ------------------------------------------------------------
-// Feeds the pointer position to whichever `.spotlight` panel is under it, as
-// --mx / --my, so CSS can light the border where the cursor is.
-let spotlightOn = false;
-export function useSpotlight() {
-  if (spotlightOn || typeof window === 'undefined') return;
-  if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
-  spotlightOn = true;
-  let raf = 0;
-  let last: PointerEvent | null = null;
-  document.addEventListener('pointermove', (e) => {
-    last = e;
-    if (raf) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0;
-      const ev = last;
-      const panel = (ev?.target as Element | null)?.closest?.('.spotlight') as HTMLElement | null;
-      if (!ev || !panel) return;
-      const r = panel.getBoundingClientRect();
-      panel.style.setProperty('--mx', `${ev.clientX - r.left}px`);
-      panel.style.setProperty('--my', `${ev.clientY - r.top}px`);
-    });
-  }, { passive: true });
-}

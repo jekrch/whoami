@@ -4,7 +4,7 @@
           :style="{ transform: `scaleX(${progress})` }" aria-hidden="true"></span>
     <div class="mx-auto flex max-w-[1180px] flex-wrap items-center gap-x-6 px-4 sm:px-8 lg:flex-nowrap">
       <a href="#" @click.prevent="toTop" class="group flex h-12 items-center font-sans text-[18px] font-medium tracking-[-0.03em] text-snow lg:h-14" aria-label="whoami, back to top">
-        <span class="mr-1.5 font-mono text-[14px] text-mint/70 transition-transform duration-300 group-hover:translate-x-0.5" aria-hidden="true">&gt;</span>whoami<span class="ml-0.5 animate-blink text-mint" aria-hidden="true">_</span>
+        <span class="mr-1.5 font-mono text-[14px] text-mint/70 transition-transform duration-300 group-hover:translate-x-0.5" aria-hidden="true">&gt;</span>whoami<span class="ml-0.5 text-mint" aria-hidden="true">_</span>
       </a>
       <span class="ml-auto font-mono text-[12px] tabular-nums text-fog lg:hidden">
         on page <span class="text-snow">{{ elapsed }}</span>
@@ -14,6 +14,7 @@
           <a v-for="item in items" :key="item.id" :href="'#' + item.id" :ref="el => setRef(item.id, el)"
              @click.prevent="emit('go', item.id)"
              :aria-current="item.id === activeId ? 'true' : undefined"
+             :aria-keyshortcuts="String(Number(item.num))" :title="`${item.label} (press ${Number(item.num)})`"
              class="flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 font-mono text-[12.5px] transition-colors duration-200 lg:px-2 lg:text-[12px]"
              :class="item.id === activeId ? 'text-snow' : 'text-fog hover:text-haze'">
             <span class="transition-colors duration-200" :class="item.id === activeId ? 'text-mint' : 'text-mint/50'">{{ item.num }}</span>{{ item.label }}

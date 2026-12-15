@@ -70,6 +70,7 @@
           </svg>
         </a>
         <p class="font-mono text-[12px] text-fog">whoami · a browser fingerprinting demo · &copy; {{ new Date().getFullYear() }}</p>
+        <p class="hidden font-mono text-[11.5px] text-fog/80 lg:block">press <kbd class="kbd">1</kbd>–<kbd class="kbd">9</kbd> to jump between sections</p>
       </footer>
     </div>
 
@@ -96,7 +97,7 @@ import { useDigitalFingerprint } from '../composables/useDigitalFingerprint';
 import { useBehaviorTracker } from '../composables/useBehaviorTracker';
 import { useExtensionDetection } from '../composables/useExtensionDetection';
 import { useInferences } from '../composables/useInferences';
-import { useCountUp, useSpotlight, useTypewriter } from '../composables/useMotion';
+import { useCountUp, useTypewriter } from '../composables/useMotion';
 
 // Start watching right away, so the log covers the loading screen too.
 const tracker = useBehaviorTracker();
@@ -105,7 +106,6 @@ useExtensionDetection();
 const { isLoading, fingerprint } = useDigitalFingerprint();
 const { score } = useInferences();
 
-useSpotlight();
 const host = location.hostname || 'localhost';
 const prompt = useTypewriter('./whoami --all', { delay: 250, speed: 42 });
 const shownScore = useCountUp(() => score.value.value, computed(() => !isLoading.value), 1600);
@@ -140,14 +140,80 @@ const navItems = [
 ];
 
 const activeSectionId = ref(navItems[0].id);
+
+// Number keys jump to sections, matching the numbers in the nav.
+const onKey = (e: KeyboardEvent) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+  const t = e.target as HTMLElement | null;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  const n = Number(e.key);
+  if (!Number.isInteger(n) || n < 1 || n > navItems.length) return;
+  e.preventDefault();
+  go(navItems[n - 1].id);
+};
 let observer: IntersectionObserver | null = null;
+
+// The URL carries #section-… only while you're in that section. Scrolling it
+// out of the upper part of the screen clears it, so a copied link never points
+// somewhere stale.
+let hashRaf = 0;
+const clearStaleHash = () => {
+  hashRaf = 0;
+  if (landing || isLoading.value) return;
+  const hash = location.hash.slice(1);
+  if (!hash || !navItems.some(i => i.id === hash)) return;
+  const el = document.getElementById(hash);
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  const stillHere = r.bottom > 130 && r.top < window.innerHeight * 0.6;
+  if (!stillHere) history.replaceState(null, '', location.pathname + location.search);
+};
+// A hash typed into the address bar, or an in-page link, jumps like the nav does.
+const onHashChange = () => {
+  const id = location.hash.slice(1);
+  const el = document.getElementById(id);
+  if (!el || !navItems.some(i => i.id === id)) return;
+  land(id);
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+const onPageScroll = () => {
+  if (!hashRaf) hashRaf = requestAnimationFrame(clearStaleHash);
+};
+
+// While a jump is scrolling, the sections it passes on the way don't count.
+// The jump has landed at scrollend, or, where that event isn't supported,
+// once scrolling has been quiet for a moment.
+let landing: string | null = null;
+let stopLanding: (() => void) | null = null;
+const land = (id: string) => {
+  stopLanding?.();
+  landing = id;
+  activeSectionId.value = id;
+  let timer = 0;
+  const finish = () => {
+    window.clearTimeout(timer);
+    window.removeEventListener('scroll', onScroll);
+    window.removeEventListener('scrollend', finish);
+    if (landing === id) landing = null;
+    stopLanding = null;
+  };
+  const onScroll = () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(finish, 400);
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('scrollend', finish);
+  // If the page never scrolls (already in place), land anyway.
+  timer = window.setTimeout(finish, 400);
+  stopLanding = finish;
+};
 
 const go = (id: string) => {
   const el = document.getElementById(id);
   if (!el) return;
   history.replaceState(null, '', '#' + id);
+  land(id);
   el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  activeSectionId.value = id;
 };
 
 const observe = () => {
@@ -155,7 +221,8 @@ const observe = () => {
   // A section is "active" while it crosses a band a little above the middle of the screen.
   observer = new IntersectionObserver((entries) => {
     const hit = entries.find(e => e.isIntersecting);
-    if (hit) activeSectionId.value = hit.target.id;
+    if (!hit || landing) return;
+    activeSectionId.value = hit.target.id;
   }, { rootMargin: '-35% 0px -55% 0px', threshold: 0 });
   for (const item of navItems) {
     const el = document.getElementById(item.id);
@@ -168,14 +235,28 @@ watch(isLoading, (loading) => {
     observe();
     if (!loading && location.hash) {
       const id = location.hash.slice(1);
-      if (navItems.some(i => i.id === id)) document.getElementById(id)?.scrollIntoView();
+      const el = document.getElementById(id);
+      if (el && navItems.some(i => i.id === id)) {
+        land(id);
+        el.scrollIntoView();
+      }
     }
   });
 });
 
-onMounted(observe);
+onMounted(() => {
+  observe();
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('scroll', onPageScroll, { passive: true });
+  window.addEventListener('hashchange', onHashChange);
+});
 onUnmounted(() => {
   observer?.disconnect();
+  stopLanding?.();
   window.clearInterval(spinTimer);
+  window.removeEventListener('keydown', onKey);
+  window.removeEventListener('scroll', onPageScroll);
+  window.removeEventListener('hashchange', onHashChange);
+  cancelAnimationFrame(hashRaf);
 });
 </script>

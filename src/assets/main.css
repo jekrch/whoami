@@ -44,34 +44,35 @@
   .label {
     @apply font-mono text-[11px] uppercase tracking-[0.08em] text-fog;
   }
-  .btn {
-    @apply relative inline-flex min-h-[44px] items-center justify-center gap-2 overflow-hidden rounded-lg border border-mint/40 bg-mint/10 px-4 font-mono text-[13px] text-mint-100 disabled:cursor-not-allowed disabled:opacity-50;
-    transition: background-color .25s, border-color .25s, box-shadow .3s, transform .15s cubic-bezier(.2,.7,.2,1);
+  /* Sub-headings read like comments in a config file. */
+  h3.label::before {
+    content: '# ';
+    opacity: 0.5;
   }
-  /* A light sweep across the button on hover. */
-  .btn::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(105deg, transparent 30%, rgba(220, 253, 235, 0.22) 50%, transparent 70%);
-    transform: translateX(-110%);
-    transition: transform .75s cubic-bezier(.2,.7,.2,1);
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-mint/30 bg-mint/[0.07] px-4 font-mono text-[13px] text-mint-100 disabled:cursor-not-allowed disabled:opacity-50;
+    transition: background-color .2s, border-color .2s, transform .1s;
+  }
+  /* A prompt glyph, the one terminal cue on a button. */
+  .btn::before {
+    content: '›';
+    @apply text-mint/60;
+    transition: transform .2s cubic-bezier(.2,.7,.2,1), color .2s;
   }
   .btn:hover:not(:disabled) {
-    @apply border-mint/70 bg-mint/[0.16];
-    box-shadow: 0 0 0 1px rgba(124, 242, 176, 0.12), 0 0 28px -6px rgba(124, 242, 176, 0.55);
+    @apply border-mint/55 bg-mint/[0.12];
   }
-  .btn:hover:not(:disabled)::after {
-    transform: translateX(110%);
+  .btn:hover:not(:disabled)::before {
+    @apply text-mint;
+    transform: translateX(2px);
   }
   .btn:active:not(:disabled),
   .btn-ghost:active {
-    transform: scale(0.97);
+    transform: translateY(1px);
   }
   .btn-ghost {
-    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-4 font-mono text-[13px] text-haze hover:border-white/20 hover:bg-white/[0.08] hover:text-snow;
-    transition: background-color .25s, border-color .25s, color .25s, transform .15s cubic-bezier(.2,.7,.2,1);
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-white/10 bg-white/[0.03] px-4 font-mono text-[13px] text-haze hover:border-white/20 hover:bg-white/[0.06] hover:text-snow;
+    transition: background-color .2s, border-color .2s, color .2s, transform .1s;
   }
   .link {
     @apply font-mono text-[12px] text-mint underline decoration-mint/40 underline-offset-4 hover:text-mint-200 hover:decoration-mint;
@@ -105,11 +106,15 @@
   }
 
   .field {
-    @apply mt-1 w-full rounded-lg border border-white/10 bg-ink-950/70 px-3 py-2.5 font-mono text-[14px] text-snow caret-mint placeholder:text-fog/70 focus:border-mint/50 focus:outline-none;
+    @apply mt-1 w-full rounded-md border border-white/10 bg-ink-950/70 px-3 py-2.5 font-mono text-[14px] text-snow caret-mint placeholder:text-fog/70 focus:border-mint/50 focus:outline-none;
     transition: border-color .25s, box-shadow .25s;
   }
   .field:focus {
-    box-shadow: 0 0 0 3px rgba(124, 242, 176, 0.08), 0 0 24px -8px rgba(124, 242, 176, 0.5);
+    box-shadow: 0 0 0 3px rgba(124, 242, 176, 0.07);
+  }
+  /* A block cursor in text fields, where the browser supports it. */
+  .field {
+    caret-shape: block;
   }
 
   .caret {
@@ -186,7 +191,7 @@
     opacity: 0.55;
     transform: none;
   }
-  .spotlight:hover > .hud {
+  .is-revealed:hover > .hud {
     opacity: 1;
   }
 
@@ -194,15 +199,15 @@
   .sweep {
     position: absolute;
     inset-inline: 0;
-    top: -120px;
-    height: 120px;
+    top: -80px;
+    height: 80px;
     pointer-events: none;
     z-index: 1;
     opacity: 0;
-    background: linear-gradient(to bottom, transparent, rgba(124, 242, 176, 0.05) 85%, rgba(124, 242, 176, 0.55) 99%, transparent);
+    background: linear-gradient(to bottom, transparent, rgba(124, 242, 176, 0.025) 85%, rgba(124, 242, 176, 0.2) 99%, transparent);
   }
   .is-revealed > .sweep {
-    animation: sweep 1.5s .1s cubic-bezier(.4,0,.2,1) both;
+    animation: sweep 1.8s .1s cubic-bezier(.4,0,.2,1) both;
   }
 
   /* The header rule draws in from the left. */
@@ -221,34 +226,6 @@
     transform: none;
   }
 
-  /* Border and inner glow that follow the cursor (see useSpotlight). */
-  .spotlight::before,
-  .spotlight::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity .5s;
-  }
-  .spotlight::before {
-    z-index: 2;
-    padding: 1px;
-    background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0px), rgba(124, 242, 176, 0.5), transparent 45%);
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-  }
-  .spotlight::after {
-    z-index: -1;
-    background: radial-gradient(640px circle at var(--mx, 50%) var(--my, 0px), rgba(124, 242, 176, 0.045), transparent 50%);
-  }
-  .spotlight:hover::before,
-  .spotlight:hover::after {
-    opacity: 1;
-  }
-
   /* CRT lines over the map. */
   .scanlines {
     background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 3px);
@@ -261,8 +238,8 @@
 }
 
 @keyframes sweep {
-  0% { top: -120px; opacity: 0; }
-  10% { opacity: 1; }
+  0% { top: -80px; opacity: 0; }
+  15% { opacity: 0.8; }
   100% { top: 100%; opacity: 0; }
 }
 @keyframes scan-x {
@@ -277,7 +254,7 @@
 @media print {
   .reveal { opacity: 1 !important; transform: none !important; }
   .scramble-rest { color: inherit !important; }
-  .hud, .sweep, .spotlight::before, .spotlight::after { display: none !important; }
+  .hud, .sweep { display: none !important; }
 }
 
 /* --- Leaflet, dark --- */
@@ -389,5 +366,11 @@
   *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+@layer components {
+  .kbd {
+    @apply mx-0.5 inline-block min-w-[1.5em] rounded-md border border-white/15 border-b-white/25 bg-white/[0.04] px-1 text-center font-mono text-[11px] leading-[1.6] text-haze;
   }
 }
