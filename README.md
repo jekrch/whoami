@@ -61,13 +61,18 @@ Everything runs in the browser. Nothing collected is sent to a server, apart fro
 
 * **Your profile:** turns raw signals into plain-language conclusions, each with a confidence level and its evidence. These include likely device model and price tier, location (or the real time zone behind a VPN), languages, occupation hints from installed fonts and extensions, and accessibility-based health inferences. Ends with the ad-segment labels a data broker might assign.
 * **Live behaviour log:** records tab switches, time away, scroll depth, cursor heatmap, clicks and rage clicks, highlighted and copied text, exit intent, idle time and keyboard shortcuts, and shows it in a running log. Includes a typing-rhythm (keystroke dynamics) test that can recognize you on a later visit.
+* **Attention tracking:** what you hovered over without clicking, your reading pace, the sections you skipped and the ones you scrolled back to.
+* **Device tells:** keyboard layout (and the country it points to), mouse wheel vs trackpad vs stylus, mouse polling rate, screen refresh rate, colour gamut and HDR, WebGPU adapter, game controller model, phone posture from the accelerometer (lying down, walking, on a table), and how many tabs of the site you have open.
+* **Local context:** the weather and daylight where your IP places you.
+* **Ad auction:** a data-broker style record of you, the OpenRTB bid request an ad exchange would send built from your real data, and a simulated auction showing what you sell for, why, and how many companies receive the data whether or not they bid.
+* **Session replay:** a wireframe playback of your whole visit (viewport, scrolling, cursor, clicks, highlights, time in other tabs), with scrubbing, speed control and idle skipping. Parked at the end, it mirrors you live.
 * **Extension detection:** spots crypto wallets (including via EIP-6963), Grammarly, password managers, developer tools, Dark Reader, Brave and ad blockers from the traces they leave in the page.
 * **VPN leak test:** compares the IP that websites see with the one WebRTC reveals through a STUN server, and the IP's time zone with the system clock's.
 * **Permission lab:** opt-in demos of what a permission grant adds: precise location compared with the IP-based guess on a map, camera, microphone and headphone names, and an autofill form with hidden fields.
 * **Fingerprint:** a stable ID built from canvas, audio, WebGL, fonts, screen and hardware, plus a "does private browsing protect you?" test.
 * **Privacy score:** every exposure ranked by severity, each with a specific fix, plus what you're already doing right.
 
-Third-party requests: `api.ipify.org` and `ipinfo.io` (IP and location), `stun.l.google.com` (WebRTC leak test), and OpenStreetMap tiles.
+Third-party requests: `api.ipify.org` and `ipinfo.io` (IP and location), `api.open-meteo.com` (weather and sunrise/sunset at the IP location's coordinates), `stun.l.google.com` (WebRTC leak test), and OpenStreetMap tiles.
 
 ## Data Collected
 

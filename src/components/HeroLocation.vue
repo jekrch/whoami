@@ -17,7 +17,7 @@
           </span>
         </p>
         <p class="mt-3 text-[30px] font-medium leading-[1.1] tracking-[-0.03em] text-snow">
-          <ScrambleText v-if="userInfo.city" :text="userInfo.city" :duration="900" />
+          <ScrambleText v-if="userInfo.city" :text="userInfo.city" :duration="900" :delay="500" />
           <template v-else-if="locating">Locating<span class="caret" aria-hidden="true"></span></template>
           <template v-else>Unknown</template>
         </p>
@@ -31,6 +31,8 @@
           <LabelValueItem label="ip time zone" :value="userInfo.ipTimezone" />
           <LabelValueItem label="clock time zone" :value="facts.jsTz" :value-class="facts.tzMismatch ? 'text-rose-300' : ''" />
           <LabelValueItem label="vpn or proxy" :value="vpnText" :value-class="facts.vpnLikely ? 'text-mint-200' : ''" />
+          <LabelValueItem v-if="local.summary.value" :label="facts.vpnLikely ? 'weather at exit' : 'weather'" :value="local.summary.value" />
+          <LabelValueItem v-if="local.daylight.value" label="daylight" :value="local.daylight.value.short" />
         </dl>
         <p class="mt-3 text-[12.5px] leading-relaxed text-fog">
           From one lookup of your IP address, which any site can make without asking. It's usually right about the city.
@@ -49,12 +51,14 @@ import { useInView } from '../composables/useMotion';
 import LabelValueItem from './LabelValueItem.vue';
 import { useDigitalFingerprint } from '../composables/useDigitalFingerprint';
 import { useInferences } from '../composables/useInferences';
+import { useLocalContext } from '../composables/useLocalContext';
 
 const { userInfo, ipError, isLoading } = useDigitalFingerprint();
 const root = ref<HTMLElement | null>(null);
 const revealed = useInView(root);
 const inf = useInferences();
 const facts = computed(() => inf.facts.value);
+const local = useLocalContext();
 
 const locating = computed(() => !userInfo.city && !ipError.value && isLoading.value);
 

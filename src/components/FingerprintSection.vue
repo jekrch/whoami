@@ -1,14 +1,14 @@
 <template>
-  <SectionCard id="section-fingerprint" num="07" tag="fingerprint" title="Your fingerprint"
+  <SectionCard id="section-fingerprint" num="08" tag="fingerprint" title="Your fingerprint"
                subtitle="Your graphics card, fonts, screen, audio stack and settings combine into an ID that can follow you without cookies. It survives clearing your history and switching to a private window.">
     <div class="flex flex-col gap-6 sm:flex-row sm:items-start sm:gap-8">
       <FingerprintGlyph :hash="fingerprint.hash" :size="glyphSize" class="mx-auto shrink-0 sm:mx-0" />
       <div class="min-w-0 flex-1">
         <p class="label">your id</p>
-        <p ref="idEl" class="glow mt-1 font-mono text-[30px] font-medium tracking-[0.04em] text-snow sm:text-[38px]"><ScrambleText :text="shortId || '…'" :active="idSeen" :duration="1000" /></p>
+        <p ref="idEl" class="glow mt-1 font-mono text-[30px] font-medium tracking-[0.04em] text-snow sm:text-[38px]"><ScrambleText :text="shortId || '…'" :active="idSeen" :duration="1000" :delay="250" /></p>
         <p class="label mt-4">full hash · sha-256</p>
         <div class="mt-1 flex items-start gap-2">
-          <p class="min-w-0 flex-1 break-all font-mono text-[13px] leading-relaxed text-haze"><ScrambleText :text="fingerprint.hash || 'computing…'" :active="idSeen" :duration="1400" glitch-class="text-mint/70" /></p>
+          <p class="min-w-0 flex-1 break-all font-mono text-[13px] leading-relaxed text-haze"><ScrambleText :text="fingerprint.hash || 'computing…'" :active="idSeen" :duration="1400" :delay="300" glitch-class="text-mint/70" /></p>
           <button v-if="fingerprint.hash" @click="copy" class="btn-ghost shrink-0 px-3" :aria-label="copied ? 'Copied' : 'Copy the full hash'">
             {{ copied ? 'copied' : 'copy' }}
           </button>

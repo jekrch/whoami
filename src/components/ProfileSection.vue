@@ -6,7 +6,7 @@
         <p v-for="(line, i) in narrative" :key="i" class="animate-rise" :style="{ animationDelay: i * 90 + 'ms' }">{{ line }}</p>
       </div>
 
-      <a ref="scoreTile" href="#section-score" @click.prevent="scrollTo('section-score')"
+      <a ref="scoreTile" href="#section-score" data-track="your privacy score" @click.prevent="scrollTo('section-score')"
          class="tile group block shrink-0 animate-rise p-4 [animation-delay:300ms] hover:border-mint/25 hover:bg-white/[0.05] lg:w-56">
         <p class="label">privacy score</p>
         <p class="mt-1 font-mono text-[44px] font-medium leading-none tabular-nums" :class="scoreStyle">
@@ -19,7 +19,7 @@
 
     <h3 class="label mt-8 text-mint/90">what we inferred, and why</h3>
     <div ref="gridEl" class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-      <article v-for="(inf, i) in inferences" :key="inf.id"
+      <article v-for="(inf, i) in inferences" :key="inf.id" :data-track="inf.claim"
                class="tile animate-rise p-4" :class="inf.sensitive ? 'border-rose-400/25' : ''"
                :style="{ animationDelay: Math.min(i, 10) * 50 + 'ms' }">
         <div class="mb-2 flex flex-wrap items-center gap-1.5">
@@ -47,7 +47,7 @@
       <h3 class="label text-mint/90">how an ad network might label you</h3>
       <p class="mb-3 mt-1 text-[14px] text-haze">Data brokers sell audiences with labels like these. Advertisers buy them to decide who sees which ads and prices.</p>
       <div class="stagger flex flex-wrap gap-2">
-        <span v-for="s in segments" :key="s" class="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 font-mono text-[13px] text-[#e9eef2] transition-colors duration-300 hover:border-mint/30 hover:text-snow">{{ s }}</span>
+        <span v-for="s in segments" :key="s" :data-track="`segment: ${s}`" class="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 font-mono text-[13px] text-[#e9eef2] transition-colors duration-300 hover:border-mint/30 hover:text-snow">{{ s }}</span>
       </div>
     </div>
   </SectionCard>

@@ -6,7 +6,7 @@ import { reactive, readonly } from 'vue';
 export type LogKind =
     | 'arrive' | 'tab' | 'focus' | 'scroll' | 'select' | 'copy' | 'paste' | 'click'
     | 'rage' | 'idle' | 'exit' | 'resize' | 'context' | 'shortcut' | 'keys'
-    | 'network' | 'permission' | 'detect' | 'info';
+    | 'network' | 'permission' | 'detect' | 'info' | 'hover' | 'read';
 
 export interface LogEntry {
     id: number;
@@ -21,7 +21,35 @@ export interface TrackerPoint {
     y: number;
 }
 
+// One step of the session recording, the raw material a replay script sends home.
+// t is ms since arrival. Pointer positions are in viewport pixels; scroll is page Y.
+//   m  pointer moved    s  scrolled        c  clicked     t  tapped
+//   v  viewport size    h  tab hidden      u  tab shown   k  key pressed (timing only)
+//   x  text selected (x, y, w, h: the selection's box in the viewport)
+export type ReplayKind = 'm' | 's' | 'c' | 't' | 'v' | 'h' | 'u' | 'k' | 'x';
+export interface ReplayEvent {
+    t: number;
+    k: ReplayKind;
+    x?: number;
+    y?: number;
+    w?: number;
+    h?: number;
+}
+
+// Something the cursor rested on. clicked: whether it was ever clicked.
+export interface HoverRecord {
+    label: string;
+    ms: number;
+    count: number;
+    clicked: boolean;
+}
+
 const IDLE_AFTER_MS = 30_000;
+const MAX_TIMELINE = 60_000;
+// A rest shorter than this is just the cursor passing over.
+const HOVER_MIN_MS = 700;
+// Elements worth reporting a hover on.
+const HOVER_TARGETS = 'button, a, summary, [data-track]';
 const MAX_POINTS = 6000;
 const MAX_ENTRIES = 300;
 
@@ -44,10 +72,22 @@ const state = reactive({
     exitIntents: 0,
     pointCount: 0,
     sectionDwellMs: {} as Record<string, number>,
+    // Sections scrolled fully past, and how often each was scrolled back to.
+    sectionsPassed: [] as string[],
+    sectionReturns: {} as Record<string, number>,
+    hovers: [] as HoverRecord[],
 });
 
 // Mouse points are kept outside reactivity: thousands of them would make Vue slow.
 const points: TrackerPoint[] = [];
+// The replay timeline, likewise outside reactivity.
+const timeline: ReplayEvent[] = [];
+
+const rec = (e: Omit<ReplayEvent, 't'>) => {
+    if (state.paused) return;
+    timeline.push({ t: Date.now() - state.startedAt, ...e });
+    if (timeline.length > MAX_TIMELINE) timeline.splice(0, timeline.length - MAX_TIMELINE);
+};
 
 let started = false;
 let nextId = 1;
@@ -93,6 +133,8 @@ function start() {
     }
     logEvent('arrive', `You arrived ${from}.`);
     logEvent('info', 'Started recording your mouse, scrolling, clicks and keystroke timing. No prompt was shown.');
+    rec({ k: 'v', w: window.innerWidth, h: window.innerHeight });
+    rec({ k: 's', y: Math.round(window.scrollY) });
 
     let lastActivity = Date.now();
     let idle = false;
@@ -120,6 +162,7 @@ function start() {
         if (now - lastSample < 50) return;
         lastSample = now;
         points.push({ x: e.clientX / window.innerWidth, y: e.clientY / window.innerHeight });
+        rec({ k: 'm', x: Math.round(e.clientX), y: Math.round(e.clientY) });
         if (points.length > MAX_POINTS) points.splice(0, points.length - MAX_POINTS);
         state.pointCount = points.length;
     }, { passive: true });
@@ -139,6 +182,7 @@ function start() {
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') {
             hiddenAt = Date.now();
+            rec({ k: 'h' });
             if (!state.paused) {
                 state.tabSwitches++;
                 logEvent('tab', 'You switched to another tab or minimized the window.');
@@ -146,6 +190,7 @@ function start() {
         } else if (hiddenAt !== null) {
             const away = Date.now() - hiddenAt;
             hiddenAt = null;
+            rec({ k: 'u' });
             markActive();
             if (!state.paused) {
                 state.timeAwayMs += away;
@@ -166,9 +211,21 @@ function start() {
     // Scroll depth milestones.
     const milestones = [25, 50, 75, 100];
     const hit = new Set<number>();
+    // Scroll position, at most every 80ms, plus where each scroll came to rest.
+    let lastScrollRec = 0;
+    let scrollTail: number | undefined;
+    const recScroll = () => rec({ k: 's', y: Math.round(window.scrollY) });
     window.addEventListener('scroll', () => {
         markActive();
         if (state.paused) return;
+        const nowMs = performance.now();
+        window.clearTimeout(scrollTail);
+        if (nowMs - lastScrollRec >= 80) {
+            lastScrollRec = nowMs;
+            recScroll();
+        } else {
+            scrollTail = window.setTimeout(recScroll, 100);
+        }
         const docHeight = document.documentElement.scrollHeight;
         const pct = Math.min(100, Math.round(((window.scrollY + window.innerHeight) / docHeight) * 100));
         if (pct > state.maxScrollPct) state.maxScrollPct = pct;
@@ -186,6 +243,7 @@ function start() {
         markActive();
         if (state.paused) return;
         state.clicks++;
+        rec({ k: 'c', x: Math.round(e.clientX), y: Math.round(e.clientY) });
         const now = Date.now();
         recentClicks = recentClicks.filter(c => now - c.t < 700 && Math.hypot(c.x - e.clientX, c.y - e.clientY) < 30);
         recentClicks.push({ t: now, x: e.clientX, y: e.clientY });
@@ -210,10 +268,13 @@ function start() {
         window.clearTimeout(selectionTimer);
         selectionTimer = window.setTimeout(() => {
             if (state.paused) return;
-            const text = window.getSelection()?.toString().trim() ?? '';
+            const sel = window.getSelection();
+            const text = sel?.toString().trim() ?? '';
             if (text.length >= 3 && text !== lastSelection) {
                 lastSelection = text;
                 state.selections++;
+                const box = sel && sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
+                if (box && box.width) rec({ k: 'x', x: Math.round(box.left), y: Math.round(box.top), w: Math.round(box.width), h: Math.round(box.height) });
                 logEvent('select', `You highlighted ${quote(text)}.`);
             }
         }, 700);
@@ -237,6 +298,7 @@ function start() {
         markActive();
         if (state.paused) return;
         state.keypresses++;
+        rec({ k: 'k' });
         if (!announcedTyping && e.key.length === 1) {
             announcedTyping = true;
             logEvent('keys', 'You started typing. Every keystroke\'s timing is visible to the page.');
@@ -258,6 +320,7 @@ function start() {
     window.addEventListener('resize', () => {
         window.clearTimeout(resizeTimer);
         resizeTimer = window.setTimeout(() => {
+            rec({ k: 'v', w: window.innerWidth, h: window.innerHeight });
             if (!state.paused) logEvent('resize', `You resized the window to ${window.innerWidth} × ${window.innerHeight}.`);
         }, 600);
     });
@@ -265,7 +328,68 @@ function start() {
     window.addEventListener('beforeprint', () => { if (!state.paused) logEvent('shortcut', 'You opened the print dialog.'); });
     window.addEventListener('online', () => logEvent('network', 'Your connection came back.'));
     window.addEventListener('offline', () => logEvent('network', 'You went offline.'));
-    window.addEventListener('touchstart', markActive, { passive: true });
+    window.addEventListener('touchstart', (e) => {
+        markActive();
+        const p = e.touches[0];
+        if (p) rec({ k: 't', x: Math.round(p.clientX), y: Math.round(p.clientY) });
+    }, { passive: true });
+
+    // Hover intent: what the cursor rested on, and whether it was then clicked.
+    // Analytics tools sell this as "interest" and "hesitation".
+    let hoverEl: Element | null = null;
+    let hoverLabel = '';
+    let hoverStart = 0;
+    let hoverClicked = false;
+    const loggedHovers = new Set<string>();
+    const labelFor = (el: Element) => {
+        const own = el.getAttribute('data-track')
+            || el.getAttribute('aria-label')
+            || el.getAttribute('title')
+            || (el as HTMLElement).innerText
+            || '';
+        return own.trim() ? quote(own, 48) : null;
+    };
+    const endHover = () => {
+        if (!hoverEl) return;
+        const ms = Date.now() - hoverStart;
+        const label = hoverLabel;
+        const clicked = hoverClicked;
+        hoverEl = null;
+        if (state.paused || ms < HOVER_MIN_MS || !label) return;
+        let entry = state.hovers.find(h => h.label === label);
+        if (!entry) {
+            entry = { label, ms: 0, count: 0, clicked: false };
+            state.hovers.push(entry);
+        }
+        entry.ms += ms;
+        entry.count++;
+        if (clicked) entry.clicked = true;
+        if (!clicked && ms >= 2000 && !loggedHovers.has(label)) {
+            loggedHovers.add(label);
+            logEvent('hover', `Your cursor rested on ${label} for ${(ms / 1000).toFixed(1)}s, and you didn't click.`);
+        }
+    };
+    document.addEventListener('mouseover', (e) => {
+        const el = (e.target as Element | null)?.closest?.(HOVER_TARGETS) ?? null;
+        if (el === hoverEl) return;
+        endHover();
+        if (!el) return;
+        const label = labelFor(el);
+        if (!label) return;
+        hoverEl = el;
+        hoverLabel = label;
+        hoverStart = Date.now();
+        hoverClicked = false;
+    }, { passive: true });
+    document.addEventListener('click', (e) => {
+        if (hoverEl && hoverEl.contains(e.target as Node)) hoverClicked = true;
+    }, { capture: true });
+    document.addEventListener('mouseleave', endHover);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') endHover(); });
+
+    // Which sections you scrolled past, and which you came back to.
+    let currentSection: string | null = null;
+    const loggedReturns = new Set<string>();
 
     // Once a second: idle detection, and which section is in the middle of the screen.
     setInterval(() => {
@@ -276,13 +400,26 @@ function start() {
             logEvent('idle', 'You stopped moving for 30 seconds. Reading, or did you walk away?');
         }
         const mid = window.innerHeight / 2;
+        let inMiddle: string | null = null;
         for (const section of document.querySelectorAll<HTMLElement>('main section[id]')) {
             const rect = section.getBoundingClientRect();
-            if (rect.top <= mid && rect.bottom >= mid) {
+            if (rect.bottom < 0 && !state.sectionsPassed.includes(section.id)) state.sectionsPassed.push(section.id);
+            if (!inMiddle && rect.top <= mid && rect.bottom >= mid) {
+                inMiddle = section.id;
                 state.sectionDwellMs[section.id] = (state.sectionDwellMs[section.id] || 0) + 1000;
-                break;
             }
         }
+        // Back in a section you had already scrolled past: a return visit.
+        if (inMiddle && inMiddle !== currentSection && state.sectionsPassed.includes(inMiddle)) {
+            state.sectionReturns[inMiddle] = (state.sectionReturns[inMiddle] || 0) + 1;
+            if (!loggedReturns.has(inMiddle)) {
+                loggedReturns.add(inMiddle);
+                const h2 = document.getElementById(inMiddle)?.querySelector('h2');
+                const name = (h2?.dataset.title || h2?.textContent || inMiddle).replace(/\s+/g, ' ').trim();
+                logEvent('read', `You scrolled back up to "${name}". Going back to something is a strong interest signal.`);
+            }
+        }
+        if (inMiddle) currentSection = inMiddle;
     }, 1000);
 }
 
@@ -297,6 +434,7 @@ export function useBehaviorTracker() {
     return {
         state: readonly(state),
         points: points as readonly TrackerPoint[],
+        timeline: timeline as readonly ReplayEvent[],
         logEvent,
         setPaused,
     };

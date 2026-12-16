@@ -9,7 +9,7 @@
           <p class="mb-3 font-mono text-[12.5px] text-fog sm:text-[13px]" aria-hidden="true">
             <span class="text-mint">visitor</span><span class="text-white/30">@</span><span class="text-haze">{{ host }}</span><span class="text-white/30">:~$</span>&nbsp;<span class="text-[#e9eef2]">{{ prompt.typed.value }}</span><span v-if="!prompt.done.value" class="ml-px inline-block h-[1.05em] w-[0.55em] translate-y-[2px] bg-mint/80"></span>
           </p>
-          <h1 class="glow text-[44px] font-medium leading-none tracking-[-0.045em] text-snow sm:text-[60px]"><ScrambleText text="whoami" :active="prompt.done.value" :duration="700" /><span class="caret" aria-hidden="true"></span></h1>
+          <h1 class="glow text-[44px] font-medium leading-none tracking-[-0.045em] text-snow sm:text-[60px]"><ScrambleText text="whoami" :active="prompt.done.value" :duration="950" /><span class="caret" aria-hidden="true"></span></h1>
           <p class="mt-3 max-w-xl animate-rise text-[15px] text-haze [animation-delay:900ms] sm:text-[17px]">Everything this page worked out about you, without asking.</p>
         </div>
         <dl class="flex flex-wrap gap-x-8 gap-y-4 font-mono">
@@ -19,7 +19,7 @@
           </div>
           <div class="animate-rise" style="animation-delay: 1080ms">
             <dt class="label">fingerprint</dt>
-            <dd class="mt-1 text-[20px] tabular-nums text-snow"><ScrambleText :text="fingerprint.hash ? fingerprint.hash.slice(0, 4) + '·' + fingerprint.hash.slice(4, 8) : '…'" :duration="800" /></dd>
+            <dd class="mt-1 text-[20px] tabular-nums text-snow"><ScrambleText :text="fingerprint.hash ? fingerprint.hash.slice(0, 4) + '·' + fingerprint.hash.slice(4, 8) : '…'" :duration="800" :delay="1250" /></dd>
           </div>
           <div class="animate-rise" style="animation-delay: 1160ms">
             <dt class="label">privacy score</dt>
@@ -35,7 +35,7 @@
         <HeroLocation />
 
         <section v-if="isLoading" class="glass relative flex flex-col items-start overflow-hidden px-5 py-7 sm:px-7" aria-live="polite">
-          <p class="label"><span class="text-mint">02–09</span> <span class="text-white/20" aria-hidden="true">/</span> reading</p>
+          <p class="label"><span class="text-mint">02–12</span> <span class="text-white/20" aria-hidden="true">/</span> reading</p>
           <p class="mt-2 text-[22px] font-medium tracking-[-0.02em] text-snow">Reading your browser<span class="caret" aria-hidden="true"></span></p>
           <p class="mt-2 text-[14px] text-haze">Fonts, graphics, audio, screen, network and your IP address. This takes a second or two.</p>
           <ul class="mt-5 w-full space-y-1.5 font-mono text-[12.5px]" aria-hidden="true">
@@ -53,10 +53,13 @@
         <template v-else>
           <ProfileSection />
           <BehaviorSection />
+          <DeviceSignals />
           <ExtensionsSection />
           <LeakTest />
           <PermissionLab />
           <FingerprintSection />
+          <AdAuction />
+          <SessionReplay />
           <RawData />
           <PrivacyScore />
         </template>
@@ -70,7 +73,7 @@
           </svg>
         </a>
         <p class="font-mono text-[12px] text-fog">whoami · a browser fingerprinting demo · &copy; {{ new Date().getFullYear() }}</p>
-        <p class="hidden font-mono text-[11.5px] text-fog/80 lg:block">press <kbd class="kbd">1</kbd>–<kbd class="kbd">9</kbd> to jump between sections</p>
+        <p class="hidden font-mono text-[11.5px] text-fog/80 lg:block">type a section number (<kbd class="kbd">1</kbd>–<kbd class="kbd">12</kbd>) to jump to it</p>
       </footer>
     </div>
 
@@ -85,6 +88,9 @@ import TopBar from './TopBar.vue';
 import HeroLocation from './HeroLocation.vue';
 import ProfileSection from './ProfileSection.vue';
 import BehaviorSection from './BehaviorSection.vue';
+import DeviceSignals from './DeviceSignals.vue';
+import AdAuction from './AdAuction.vue';
+import SessionReplay from './SessionReplay.vue';
 import ExtensionsSection from './ExtensionsSection.vue';
 import LeakTest from './LeakTest.vue';
 import PermissionLab from './PermissionLab.vue';
@@ -96,12 +102,16 @@ import ScrambleText from './ScrambleText.vue';
 import { useDigitalFingerprint } from '../composables/useDigitalFingerprint';
 import { useBehaviorTracker } from '../composables/useBehaviorTracker';
 import { useExtensionDetection } from '../composables/useExtensionDetection';
+import { useDeviceSignals } from '../composables/useDeviceSignals';
+import { useLocalContext } from '../composables/useLocalContext';
 import { useInferences } from '../composables/useInferences';
 import { useCountUp, useTypewriter } from '../composables/useMotion';
 
 // Start watching right away, so the log covers the loading screen too.
 const tracker = useBehaviorTracker();
 useExtensionDetection();
+useDeviceSignals();
+useLocalContext();
 
 const { isLoading, fingerprint } = useDigitalFingerprint();
 const { score } = useInferences();
@@ -131,25 +141,45 @@ const navItems = [
   { id: 'section-location', num: '01', label: 'location' },
   { id: 'section-profile', num: '02', label: 'profile' },
   { id: 'section-behavior', num: '03', label: 'behavior' },
-  { id: 'section-extensions', num: '04', label: 'extensions' },
-  { id: 'section-leak', num: '05', label: 'leak test' },
-  { id: 'section-permissions-lab', num: '06', label: 'permissions' },
-  { id: 'section-fingerprint', num: '07', label: 'fingerprint' },
-  { id: 'section-raw', num: '08', label: 'raw data' },
-  { id: 'section-score', num: '09', label: 'what to do' },
+  { id: 'section-tells', num: '04', label: 'tells' },
+  { id: 'section-extensions', num: '05', label: 'extensions' },
+  { id: 'section-leak', num: '06', label: 'leak test' },
+  { id: 'section-permissions-lab', num: '07', label: 'permissions' },
+  { id: 'section-fingerprint', num: '08', label: 'fingerprint' },
+  { id: 'section-auction', num: '09', label: 'ad auction' },
+  { id: 'section-replay', num: '10', label: 'replay' },
+  { id: 'section-raw', num: '11', label: 'raw data' },
+  { id: 'section-score', num: '12', label: 'what to do' },
 ];
 
 const activeSectionId = ref(navItems[0].id);
 
-// Number keys jump to sections, matching the numbers in the nav.
+// Number keys jump to sections, matching the numbers in the nav. Two digits
+// typed quickly make one number: "1" waits a moment in case "0"–"2" follows.
+let digits = '';
+let digitTimer: number | undefined;
+const jumpTo = (n: number) => { if (n >= 1 && n <= navItems.length) go(navItems[n - 1].id); };
 const onKey = (e: KeyboardEvent) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
   const t = e.target as HTMLElement | null;
   if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-  const n = Number(e.key);
-  if (!Number.isInteger(n) || n < 1 || n > navItems.length) return;
+  if (!/^[0-9]$/.test(e.key)) return;
+  window.clearTimeout(digitTimer);
+  const next = digits + e.key;
+  if (Number(next) < 1 || Number(next) > navItems.length) {
+    // Not a section on its own: start over from this key.
+    digits = '';
+    if (e.key === '0' || Number(e.key) > navItems.length) return;
+    return onKey(e);
+  }
   e.preventDefault();
-  go(navItems[n - 1].id);
+  digits = next;
+  if (Number(digits) * 10 > navItems.length) {
+    jumpTo(Number(digits));
+    digits = '';
+  } else {
+    digitTimer = window.setTimeout(() => { jumpTo(Number(digits)); digits = ''; }, 450);
+  }
 };
 let observer: IntersectionObserver | null = null;
 
@@ -254,6 +284,7 @@ onUnmounted(() => {
   observer?.disconnect();
   stopLanding?.();
   window.clearInterval(spinTimer);
+  window.clearTimeout(digitTimer);
   window.removeEventListener('keydown', onKey);
   window.removeEventListener('scroll', onPageScroll);
   window.removeEventListener('hashchange', onHashChange);

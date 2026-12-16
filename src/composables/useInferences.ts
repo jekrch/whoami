@@ -3,6 +3,8 @@ import { useDigitalFingerprint } from './useDigitalFingerprint';
 import { useBehaviorTracker } from './useBehaviorTracker';
 import { useExtensionDetection } from './useExtensionDetection';
 import { useWebRTCLeak } from './useWebRTCLeak';
+import { useDeviceSignals } from './useDeviceSignals';
+import { useLocalContext } from './useLocalContext';
 
 // Turns raw browser signals into the kind of conclusions a data broker or ad network
 // would draw, plus the exposures behind them and what to do about each.
@@ -147,6 +149,8 @@ function createInferences() {
     const tracker = useBehaviorTracker();
     const extensions = useExtensionDetection();
     const rtc = useWebRTCLeak();
+    const { signals } = useDeviceSignals();
+    const local = useLocalContext();
 
     const now = ref(Date.now());
     setInterval(() => { now.value = Date.now(); }, 15_000);
@@ -535,11 +539,16 @@ function createInferences() {
                 segments: ['Office worker'],
             });
         }
-        if (f.gpu && /(GeForce|RTX|GTX|Radeon RX)/i.test(f.gpu) && (f.isWindows || f.isLinux)) {
+        const gamerSignals: string[] = [];
+        if (f.gpu && /(GeForce|RTX|GTX|Radeon RX)/i.test(f.gpu) && (f.isWindows || f.isLinux)) gamerSignals.push(`Gaming graphics card: ${f.gpu}`);
+        if (signals.gamepad.id) gamerSignals.push(`Game controller connected: ${signals.gamepad.name ?? signals.gamepad.id}`);
+        if (signals.display.refreshHz && signals.display.refreshHz >= 144 && d.formFactor !== 'phone') gamerSignals.push(`${signals.display.refreshHz} Hz display, a gaming-monitor refresh rate`);
+        if (signals.pointer.pollingHz && signals.pointer.pollingHz >= 500) gamerSignals.push(`Mouse polling at ${signals.pointer.pollingHz.toLocaleString()} Hz, a gaming mouse`);
+        if (gamerSignals.length) {
             out.push({
                 id: 'gamer', category: 'Interests & work',
-                claim: 'You probably play PC games.',
-                confidence: 'medium', evidence: [`Gaming graphics card: ${f.gpu}`], segments: ['PC gamer'],
+                claim: signals.gamepad.id ? 'You play games, and you have a controller plugged in right now.' : 'You probably play PC games.',
+                confidence: gamerSignals.length >= 2 || signals.gamepad.id ? 'high' : 'medium', evidence: gamerSignals, segments: ['PC gamer'],
             });
         }
         if (f.isChromeOS) {
@@ -575,6 +584,69 @@ function createInferences() {
                 detail: 'Unfortunately, privacy tools make you rarer, and rare is easier to pick out of a crowd.',
                 confidence: privacySignals.length >= 2 ? 'high' : 'medium', evidence: privacySignals,
                 segments: ['Privacy-conscious'],
+            });
+        }
+
+        // Hardware tells
+        const kb = signals.keyboard;
+        if (kb.layout) {
+            const ev = [kb.source === 'api' ? 'Keyboard layout map, readable by any page in Chromium browsers' : 'Which character each physical key produced while you typed'];
+            if (kb.keys.length) ev.push(kb.keys.map(([code, ch]) => `${code} → ${ch}`).join(', '));
+            out.push({
+                id: 'keyboard', category: 'Languages',
+                claim: kb.rare ? `You type on ${kb.layout}. Well under 1% of people do.` : `You type on a ${kb.layout} keyboard${kb.region ? `, the layout used in ${kb.region}` : ''}.`,
+                detail: kb.rare ? 'An alternative layout is a strong developer and enthusiast signal, and very rare, so it singles you out.' : (kb.region && f.vpnLikely ? 'Your keyboard doesn\'t change when your VPN does.' : undefined),
+                confidence: kb.source === 'api' ? 'high' : 'medium', evidence: ev,
+                segments: kb.rare ? ['Power user'] : [],
+            });
+        }
+        const ptr = signals.pointer;
+        if (ptr.kind === 'pen') {
+            out.push({
+                id: 'stylus', category: 'Interests & work',
+                claim: 'You\'re using a stylus. People who do are mostly artists, designers and note-takers.',
+                confidence: 'high', evidence: ['A pointer event arrived with pointerType "pen"'], segments: ['Creative professional'],
+            });
+        } else if (ptr.kind === 'trackpad' || ptr.kind === 'mouse') {
+            const ev = [...ptr.evidence];
+            if (ptr.pollingHz) ev.push(`Pointer reports ${ptr.pollingHz.toLocaleString()} times a second`);
+            const macPad = ptr.kind === 'trackpad' && f.isMac;
+            out.push({
+                id: 'input', category: 'Device', live: true,
+                claim: macPad ? 'You\'re scrolling on a MacBook trackpad, or an Apple Magic Trackpad.'
+                    : ptr.kind === 'trackpad' ? 'You\'re on a laptop trackpad.'
+                    : ptr.pollingHz && ptr.pollingHz >= 500 ? `You use a gaming mouse that reports ${ptr.pollingHz.toLocaleString()} times a second.`
+                    : 'You\'re using a mouse with a scroll wheel. On a laptop, that means you\'re at a desk.',
+                confidence: 'medium', evidence: ev,
+            });
+        }
+        const disp = signals.display;
+        const fancy: string[] = [];
+        if (disp.refreshHz && disp.refreshHz >= 100) fancy.push(`${disp.refreshHz} Hz refresh rate (most screens run at 60)`);
+        if (disp.hdr) fancy.push('HDR: dynamic-range: high');
+        if (disp.gamut !== 'srgb') fancy.push(`Wide colour: ${disp.gamut === 'p3' ? 'Display P3' : 'Rec. 2020'} gamut`);
+        if (fancy.length >= 2 || (disp.refreshHz && disp.refreshHz >= 120)) {
+            out.push({
+                id: 'display', category: 'Device',
+                claim: 'Your screen is better than most. High-end displays are another price signal.',
+                confidence: 'medium', evidence: fancy, segments: ['Premium tech buyer'],
+            });
+        }
+
+        // Weather: a standard ad-targeting option.
+        if (local.summary.value && !f.vpnLikely) {
+            const w = local.weather;
+            const seg: string[] = [];
+            if (local.wet.value) seg.push('Rainy-day audience');
+            if (local.snowy.value || (w.tempC !== null && w.tempC <= 3)) seg.push('Cold-weather audience');
+            if (w.tempC !== null && w.tempC >= 28) seg.push('Heatwave audience');
+            out.push({
+                id: 'weather', category: 'Location',
+                claim: `It's ${local.summary.value} where you are${local.daylight.value ? `, and ${local.daylight.value.sentence}` : ''}.`,
+                detail: 'Weather targeting is a checkbox in most ad platforms: rain sells food delivery and streaming, cold sells coats, heat sells drinks.',
+                confidence: 'medium',
+                evidence: [`Weather at ${u.city || 'your IP location'}: ${local.summary.value}`, `Looked up from your IP's coordinates with no permission`],
+                segments: seg,
             });
         }
 
@@ -653,6 +725,33 @@ function createInferences() {
                 evidence: dwell.slice(0, 3).map(([id, ms]) => `${sectionLabel(id)}: ${formatDuration(ms)}`),
             });
         }
+        const hesitated = t.hovers.filter(h => !h.clicked && h.ms >= 1500).sort((a, b) => b.ms - a.ms);
+        if (hesitated.length) {
+            const top = hesitated[0];
+            out.push({
+                id: 'hesitation', category: 'Behaviour', live: true,
+                claim: `You hovered over ${top.label} for ${(top.ms / 1000).toFixed(1)}s but never clicked it.`,
+                detail: 'Hover-without-click is what retargeting and A/B-testing tools call hesitation: interest you haven\'t acted on yet.',
+                confidence: 'medium',
+                evidence: hesitated.slice(0, 4).map(h => `${h.label}: ${(h.ms / 1000).toFixed(1)}s over ${h.count} visit${h.count > 1 ? 's' : ''}`),
+            });
+        }
+        const m = signals.motion;
+        if (m.status === 'live' && m.posture) {
+            out.push({
+                id: 'posture', category: 'Behaviour', live: true,
+                claim: `Your phone is ${m.posture}.`,
+                detail: m.detail ?? undefined,
+                confidence: 'medium', evidence: ['Accelerometer readings, updated every second'],
+            });
+        }
+        if (signals.tabs.count >= 2) {
+            out.push({
+                id: 'tabs', category: 'Behaviour', live: true,
+                claim: `You have this page open in ${signals.tabs.count} tabs.`,
+                confidence: 'high', evidence: ['Tabs of the same site can message each other through BroadcastChannel'],
+            });
+        }
 
         return out;
     });
@@ -684,6 +783,11 @@ function createInferences() {
         if (b && !b.charging) when += `, and you're on battery at ${Math.round(b.level)}%`;
         else if (b && b.charging && b.level < 100) when += `, and you're plugged in at ${Math.round(b.level)}%`;
         lines.push(when + '.');
+        if (local.summary.value && !f.vpnLikely) {
+            const s = local.summary.value;
+            const day = local.daylight.value;
+            lines.push(`Outside, it's ${s}${day ? `, and ${day.sentence}` : ''}.`);
+        }
 
         const traits: string[] = [];
         const langs = inferences.value.find(i => i.id === 'languages');
@@ -832,6 +936,20 @@ function createInferences() {
                 fix: 'Firefox and Brave partition storage per site, which stops cross-site tracking. Set your browser to clear site data on exit, or use container tabs. Fingerprinting survives all of this.',
             });
         }
+        if (signals.keyboard.source === 'api') {
+            ex.push({
+                id: 'keyboard', severity: 'low', title: 'Your keyboard layout is readable',
+                detail: `Any page can ask for your layout map without a prompt. Yours is ${signals.keyboard.layout}, which points to ${signals.keyboard.region || 'a small group of users'}.`,
+                fix: 'Firefox and Safari don\'t offer the Keyboard Map API. In Chromium browsers there is no switch for it.',
+            });
+        }
+        if (signals.motion.status === 'live' && !signals.motion.asked) {
+            ex.push({
+                id: 'motion', severity: 'medium', title: 'Your motion sensors are readable without asking',
+                detail: 'This page knows how you\'re holding your phone and whether you\'re walking. Motion data has also been shown to leak what you type and to identify individual phones.',
+                fix: 'Chrome on Android: Settings → Site settings → Motion sensors → "Don\'t allow sites to use motion sensors".',
+            });
+        }
         if (u.doNotTrack === 'Enabled') {
             ex.push({
                 id: 'dnt', severity: 'low', title: 'Do Not Track is on, and ignored',
@@ -862,5 +980,5 @@ function createInferences() {
         return { value, grade };
     });
 
-    return { facts, inferences, segments, narrative, exposures, strengths, score };
+    return { facts, device, inferences, segments, narrative, exposures, strengths, score };
 }

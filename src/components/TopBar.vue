@@ -14,7 +14,7 @@
           <a v-for="item in items" :key="item.id" :href="'#' + item.id" :ref="el => setRef(item.id, el)"
              @click.prevent="emit('go', item.id)"
              :aria-current="item.id === activeId ? 'true' : undefined"
-             :aria-keyshortcuts="String(Number(item.num))" :title="`${item.label} (press ${Number(item.num)})`"
+             :aria-keyshortcuts="String(Number(item.num)).split('').join(' ')" :title="`${item.label} (type ${Number(item.num)})`"
              class="flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 font-mono text-[12.5px] transition-colors duration-200 lg:px-2 lg:text-[12px]"
              :class="item.id === activeId ? 'text-snow' : 'text-fog hover:text-haze'">
             <span class="transition-colors duration-200" :class="item.id === activeId ? 'text-mint' : 'text-mint/50'">{{ item.num }}</span>{{ item.label }}

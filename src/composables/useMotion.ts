@@ -81,18 +81,33 @@ export function useBelowFold<T>(source: () => T, target: Ref<Element | null>): R
 }
 
 // ---- Scramble -------------------------------------------------------------
-const GLYPHS = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#$%&*+=/\\<>[]{}?!';
+// Noise keeps each character's case and kind, so it stays close to the real
+// text's width. Punctuation passes through: symbols like / ? ] are places a
+// line may break, and they made the overlay wrap onto a second line.
+const LOWER = 'abcdefghkmnopqrsuvwxyz';
+const UPPER = 'ABCDEFGHKMNPQRSUVWXYZ';
+const DIGIT = '0123456789';
+const pick = (set: string) => set[(Math.random() * set.length) | 0];
 const noise = (s: string) =>
-  [...s].map(ch => (ch === ' ' ? ' ' : GLYPHS[(Math.random() * GLYPHS.length) | 0])).join('');
+  [...s].map(ch =>
+    /[a-z]/.test(ch) ? pick(LOWER)
+    : /[A-Z]/.test(ch) ? pick(UPPER)
+    : /[0-9]/.test(ch) ? pick(DIGIT)
+    : ch).join('');
 
 /**
  * Text that decodes from left to right: a short run of random glyphs moves
  * along the line, with the real text settling behind it. The not-yet-decoded
  * part is still rendered (invisibly) so the layout never jumps.
  */
-export function useScramble(source: () => string, active: Ref<boolean>, duration?: number) {
+export function useScramble(source: () => string, active: Ref<boolean>, duration?: number, delay = 0) {
   const out = reactive({ done: '', glitch: '', rest: source() });
   let raf = 0;
+  // When `active` last turned on. The effect waits `delay` ms past it: most
+  // scrambles sit in a panel that is still fading in, and starting together
+  // meant the text was mostly decoded before it could be seen, so it just
+  // popped in. A text change after that point decodes straight away.
+  let activeAt = 0;
 
   const run = (text: string, on: boolean) => {
     cancelAnimationFrame(raf);
@@ -106,18 +121,22 @@ export function useScramble(source: () => string, active: Ref<boolean>, duration
     }
     const edge = Math.min(6, Math.max(2, Math.round(text.length / 4)));
     const ms = duration ?? Math.min(1100, 320 + text.length * 22);
-    const start = performance.now();
+    const start = Math.max(performance.now(), activeAt + delay);
     let swapped = 0;
     let span = '';
+    Object.assign(out, { done: '', glitch: '', rest: text });
     const tick = (now: number) => {
+      if (now < start) { raf = requestAnimationFrame(tick); return; }
       const p = Math.min(1, (now - start) / ms);
-      const eased = 1 - (1 - p) * (1 - p);
+      // Ease in and out, so the decoding edge moves at an even pace instead of
+      // racing through the first half.
+      const eased = 0.5 - Math.cos(Math.PI * p) / 2;
       const head = Math.floor(eased * (text.length + edge));
       const done = Math.min(text.length, Math.max(0, head - edge));
       const end = Math.min(text.length, head);
       const next = text.slice(done, end);
       // Swap glyphs every few frames, so they flicker rather than blur.
-      if (next.length !== span.length || now - swapped > 55) {
+      if (next.length !== span.length || now - swapped > 90) {
         span = next;
         out.glitch = noise(next);
         swapped = now;
@@ -130,7 +149,10 @@ export function useScramble(source: () => string, active: Ref<boolean>, duration
     raf = requestAnimationFrame(tick);
   };
 
-  watch([source, active], ([text, on]) => run(text, on), { immediate: true });
+  watch([source, active], ([text, on], prev) => {
+    if (on && !prev?.[1]) activeAt = performance.now();
+    run(text, on);
+  }, { immediate: true });
   onUnmounted(() => cancelAnimationFrame(raf));
   return out;
 }

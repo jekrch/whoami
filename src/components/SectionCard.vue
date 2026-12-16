@@ -9,7 +9,7 @@
         <slot name="status" />
       </p>
       <h2 :data-title="title" class="mt-2 text-[22px] font-medium leading-tight tracking-[-0.02em] text-snow sm:text-[26px]">
-        <ScrambleText :text="title" :active="revealed" />
+        <ScrambleText :text="title" :active="revealed" :delay="220" />
       </h2>
       <p v-if="subtitle" class="mt-2 max-w-3xl animate-rise text-[14px] leading-relaxed text-haze [animation-delay:250ms] sm:text-[15px]">{{ subtitle }}</p>
       <span class="rule" aria-hidden="true"></span>

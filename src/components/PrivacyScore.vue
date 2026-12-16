@@ -1,5 +1,5 @@
 <template>
-  <SectionCard id="section-score" num="09" tag="what to do" title="What to do about it"
+  <SectionCard id="section-score" num="12" tag="what to do" title="What to do about it"
                subtitle="Every finding on this page, ranked by how much it exposes you, with a specific fix. Change something, then re-scan to see your score move.">
     <div class="mb-6 flex flex-col gap-6 sm:flex-row sm:items-center">
       <div ref="ring" class="relative mx-auto h-36 w-36 shrink-0 sm:mx-0">
@@ -26,7 +26,7 @@
     </div>
 
     <ol class="space-y-3">
-      <li v-for="(e, i) in sorted" :key="e.id" class="tile group animate-rise p-4" :style="{ animationDelay: Math.min(i, 10) * 50 + 'ms' }">
+      <li v-for="(e, i) in sorted" :key="e.id" :data-track="e.title" class="tile group animate-rise p-4" :style="{ animationDelay: Math.min(i, 10) * 50 + 'ms' }">
         <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
           <span class="chip w-fit shrink-0" :class="severityClass[e.severity]">{{ e.severity }}</span>
           <div class="min-w-0">

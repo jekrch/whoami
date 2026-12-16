@@ -48,6 +48,36 @@
       </div>
     </div>
 
+    <div class="tile mt-5 p-4">
+      <h3 class="font-medium text-snow">What you considered, skimmed and skipped</h3>
+      <p class="mt-1 text-[13px] text-haze">Attention analytics turn hovering and scrolling into a measure of interest. A cursor that rests on something without clicking counts as hesitation.</p>
+      <div class="mt-4 grid grid-cols-1 gap-5 md:grid-cols-3 md:gap-6">
+        <div>
+          <h4 class="label">hovered, didn't click</h4>
+          <!-- Always five rows tall, so the panel never grows while you read it. -->
+          <ul class="relative mt-2 space-y-1.5">
+            <li v-for="row in hesitations" :key="row.key" class="flex items-baseline gap-3 font-mono text-[12.5px]" :class="row.empty ? 'invisible' : 'animate-rise'" :aria-hidden="row.empty || undefined">
+              <span class="min-w-0 flex-1 truncate text-[#e9eef2]">{{ row.label }}</span>
+              <span class="shrink-0 tabular-nums text-amber-200">{{ row.time }}</span>
+            </li>
+            <li v-if="hesitations[0].empty" class="absolute inset-x-0 top-0 text-[13.5px] text-fog">Rest your cursor on anything for a second without clicking.</li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="label">reading pace</h4>
+          <p class="mt-1 font-mono text-[30px] leading-tight tabular-nums text-snow">{{ reading.pace ?? '—' }}<span class="ml-1 text-[13px] text-fog">words / min</span></p>
+          <p class="mt-1 min-h-[2.6em] text-[13px] leading-snug text-haze">{{ reading.verdict }}</p>
+          <p class="mt-1 min-h-[1.5em] font-mono text-[11.5px] text-fog">{{ reading.share }}</p>
+        </div>
+        <div>
+          <h4 class="label">skipped</h4>
+          <p class="mt-2 line-clamp-2 min-h-[2.8em] text-[13px] leading-snug" :class="skipped.length ? 'text-[#e9eef2]' : 'text-fog'">{{ skipped.length ? skipped.join(' · ') : 'Nothing yet. Scroll past a section quickly and it lands here.' }}</p>
+          <h4 class="label mt-3">came back to</h4>
+          <p class="mt-2 line-clamp-2 min-h-[2.8em] text-[13px] leading-snug" :class="returned.length ? 'text-[#e9eef2]' : 'text-fog'">{{ returned.length ? returned.join(' · ') : 'Nothing yet. Going back to re-read counts as strong interest.' }}</p>
+        </div>
+      </div>
+    </div>
+
     <TypingTest class="mt-5" />
   </SectionCard>
 </template>
@@ -99,6 +129,64 @@ const attention = computed(() => {
   const filled = rows.map(([id, ms]) => ({ id, label: sectionLabel(id), time: formatDuration(ms), pct: Math.max(4, (ms / max) * 100), empty: false }));
   const blanks = Array.from({ length: ATTENTION_ROWS - filled.length }, (_, i) => ({ id: `empty-${i}`, label: '\u00a0', time: '', pct: 0, empty: true }));
   return [...filled, ...blanks];
+});
+
+// ---- Attention ----------------------------------------------------------------
+const HESITATION_ROWS = 5;
+const hesitations = computed(() => {
+  const rows = state.hovers.filter(h => !h.clicked).sort((a, b) => b.ms - a.ms).slice(0, HESITATION_ROWS)
+    .map(h => ({ key: h.label, label: h.label, time: `${(h.ms / 1000).toFixed(1)}s`, empty: false }));
+  const blanks = Array.from({ length: HESITATION_ROWS - rows.length }, (_, i) => ({ key: `empty-${i}`, label: '\u00a0', time: '', empty: true }));
+  return [...rows, ...blanks];
+});
+
+// Words of prose in each section, re-counted now and then as sections fill in.
+const words = new Map<string, number>();
+let wordsAt = 0;
+const wordCount = (id: string) => {
+  if (Date.now() - wordsAt > 10_000) { words.clear(); wordsAt = Date.now(); }
+  if (!words.has(id)) {
+    let n = 0;
+    document.getElementById(id)?.querySelectorAll('h2, h3, p, li').forEach((el) => {
+      n += (el.textContent || '').trim().split(/\s+/).filter(Boolean).length;
+    });
+    words.set(id, n);
+  }
+  return words.get(id) || 0;
+};
+
+const AVG_WPM = 240;
+const reading = computed(() => {
+  void now.value;
+  const passed = state.sectionsPassed;
+  let w = 0;
+  let ms = 0;
+  let readable = 0;
+  let covered = 0;
+  for (const id of passed) {
+    const dwell = state.sectionDwellMs[id] || 0;
+    const n = wordCount(id);
+    readable += n;
+    covered += Math.min(n, (dwell / 60000) * AVG_WPM);
+    if (dwell >= 2000) { w += n; ms += dwell; }
+  }
+  if (ms < 15_000 || !w) return { pace: null, verdict: 'Scroll past a couple of sections and this works out how fast you read.', share: '' };
+  const pace = Math.round(w / (ms / 60000));
+  const verdict = pace > 600 ? `Skimming hard. An attentive adult reads about ${AVG_WPM} words a minute.`
+    : pace > 340 ? `Skimming. An attentive adult reads about ${AVG_WPM} words a minute.`
+    : pace >= 170 ? 'A normal reading pace. You\'re actually reading this.'
+    : 'Slow and careful, or re-reading.';
+  const share = readable ? `time to read ~${Math.round((covered / readable) * 100)}% of what you scrolled past` : '';
+  return { pace: pace.toLocaleString(), verdict, share };
+});
+
+const skipped = computed(() => {
+  void now.value;
+  return state.sectionsPassed.filter(id => (state.sectionDwellMs[id] || 0) < 3000).map(sectionLabel);
+});
+const returned = computed(() => {
+  void now.value;
+  return Object.keys(state.sectionReturns).map(sectionLabel);
 });
 
 const draw = () => {

@@ -1,5 +1,5 @@
 <template>
-  <SectionCard id="section-raw" num="08" tag="raw data" title="The raw data"
+  <SectionCard id="section-raw" num="11" tag="raw data" title="The raw data"
                subtitle="The signals everything above was built from. Any website can read all of this, with no prompt.">
     <div class="stagger grid grid-cols-1 gap-x-12 gap-y-8 lg:grid-cols-2">
       <div>

@@ -1,5 +1,5 @@
 <template>
-  <SectionCard id="section-leak" num="05" tag="leak test" title="Does your VPN actually hide you?"
+  <SectionCard id="section-leak" num="06" tag="leak test" title="Does your VPN actually hide you?"
                subtitle="A VPN changes the IP address websites see. Two things often give you away anyway: WebRTC, which can reveal another address, and your computer's clock.">
     <div class="mb-5 rounded-xl border p-4 transition-[background-color,border-color] duration-700" :class="banner.class" aria-live="polite">
       <p class="font-medium text-snow"><ScrambleText :text="banner.title" :duration="600" /></p>
@@ -29,7 +29,7 @@
         </template>
         <dd v-else-if="rtc.usesMdns" class="mt-1 font-mono text-[17px] text-snow">hidden</dd>
         <dd v-else class="mt-1 font-mono text-[17px] text-fog">{{ rtc.status === 'done' ? 'not exposed' : '…' }}</dd>
-        <dd class="mt-1 text-[12px] text-fog">{{ rtc.usesMdns ? 'Masked behind a random .local name' : 'Your router-assigned address' }}</dd>
+        <dd class="mt-1 text-[12px] text-fog">{{ localNote }}</dd>
       </div>
       <div class="bg-ink-900/90 p-4 md:col-span-1">
         <dt class="label">time zone of your ip</dt>
@@ -61,6 +61,13 @@ const { state: rtc, run, verdict } = useWebRTCLeak();
 const { userInfo } = useDigitalFingerprint();
 const inf = useInferences();
 const facts = computed(() => inf.facts.value);
+
+const localNote = computed(() => {
+  if (rtc.exposedLocalIPs.length) return 'Your device\'s address on your home network. Not your location, but it helps single you out, even on a VPN.';
+  if (rtc.usesMdns) return 'Your browser swapped it for a random name, so sites can\'t pick out your device.';
+  if (rtc.status === 'done') return 'Your browser kept it private.';
+  return 'Your device\'s address on your home network';
+});
 
 const banner = computed(() => {
   const v = verdict(userInfo.ipAddress);

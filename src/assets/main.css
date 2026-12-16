@@ -228,8 +228,15 @@
   }
 
   /* Glyphs the scramble effect hasn't reached yet keep their space. */
+  /* visibility, not a transparent color: text-shadow (.glow) still draws on
+     transparent text and left a ghost of it. */
   .scramble-rest {
-    color: transparent;
+    visibility: hidden;
+  }
+  /* While decoding, anything that spills below the real text is cut off, so a
+     noise word that runs wider than its real word can't show on a new line. */
+  .scramble-clip {
+    clip-path: inset(-0.4em -1em -0.12em -1em);
   }
 }
 
@@ -243,8 +250,13 @@
 }
 
 @media print {
+  /* "print" on the subject record prints only a copy of the record, black on white. */
+  body.print-dossier > :not(.print-root) { display: none !important; }
+  body.print-dossier .print-root { display: block !important; max-width: 640px; }
+  .print-root * { color: #000 !important; border-color: #bbb !important; background: transparent !important; box-shadow: none !important; }
+  .print-root button { display: none !important; }
   .reveal { opacity: 1 !important; transform: none !important; }
-  .scramble-rest { color: inherit !important; }
+  .scramble-rest { visibility: visible !important; }
   .hud { display: none !important; }
 }
 

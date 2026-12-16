@@ -107,6 +107,7 @@ const dot: Record<string, string> = {
   click: 'bg-haze', rage: 'bg-rose-400', idle: 'bg-fog', exit: 'bg-amber-300',
   resize: 'bg-fog', context: 'bg-haze', shortcut: 'bg-haze', keys: 'bg-rose-400',
   network: 'bg-mint', permission: 'bg-rose-400', detect: 'bg-mint',
+  hover: 'bg-amber-300', read: 'bg-haze',
 };
 </script>
 

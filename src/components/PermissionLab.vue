@@ -1,5 +1,5 @@
 <template>
-  <SectionCard id="section-permissions-lab" num="06" tag="permissions" title="What clicking &quot;Allow&quot; gives away"
+  <SectionCard id="section-permissions-lab" num="07" tag="permissions" title="What clicking &quot;Allow&quot; gives away"
                subtitle="Everything above needed no permission. Here's what one click on a permission prompt adds. Each test is opt-in, and nothing is sent anywhere.">
     <div class="space-y-4">
       <!-- Precise location -->
