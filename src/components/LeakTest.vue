@@ -2,7 +2,7 @@
   <SectionCard id="section-leak" num="06" tag="leak test" title="Does your VPN actually hide you?"
                subtitle="A VPN changes the IP address websites see. Two things often give you away anyway: WebRTC, which can reveal another address, and your computer's clock.">
     <div class="mb-5 rounded-xl border p-4 transition-[background-color,border-color] duration-700" :class="banner.class" aria-live="polite">
-      <p class="font-medium text-snow"><ScrambleText :text="banner.title" :duration="600" /></p>
+      <p v-alarm="verdict(userInfo.ipAddress) === 'mismatch'" class="font-medium text-snow"><ScrambleText :text="banner.title" :duration="600" /></p>
       <p class="mt-1 text-[14px] text-haze">{{ banner.detail }}</p>
     </div>
 
@@ -53,6 +53,7 @@
 import { computed } from 'vue';
 import SectionCard from './SectionCard.vue';
 import ScrambleText from './ScrambleText.vue';
+import { vAlarm } from '../directives/alarm';
 import { useWebRTCLeak } from '../composables/useWebRTCLeak';
 import { useDigitalFingerprint } from '../composables/useDigitalFingerprint';
 import { useInferences } from '../composables/useInferences';

@@ -12,12 +12,12 @@
       <aside class="relative animate-rise [animation-delay:350ms] [animation-duration:.9s] border-t border-white/[0.07] px-4 py-5 sm:px-7 md:m-5 md:w-[370px] md:rounded-xl md:border md:border-white/10 md:bg-ink-900/75 md:px-5 md:py-5 md:backdrop-blur-xl">
         <p class="label flex items-center gap-2">
           <span class="text-mint">01</span> apparent location
-          <span class="ml-auto flex items-center gap-1.5 normal-case tracking-normal" :class="statusClass">
+          <span v-alarm="facts.tzMismatch" class="ml-auto flex items-center gap-1.5 normal-case tracking-normal" :class="statusClass">
             <span class="h-1.5 w-1.5 rounded-full bg-current" :class="{ 'animate-pulse2': locating }"></span>{{ status }}
           </span>
         </p>
         <p class="mt-3 text-[30px] font-medium leading-[1.1] tracking-[-0.03em] text-snow">
-          <ScrambleText v-if="userInfo.city" :text="userInfo.city" :duration="900" :delay="500" />
+          <ScrambleText v-if="userInfo.city" :text="userInfo.city" :duration="900" :delay="500" redact />
           <template v-else-if="locating">Locating<span class="caret" aria-hidden="true"></span></template>
           <template v-else>Unknown</template>
         </p>
@@ -25,9 +25,9 @@
         <p v-if="ipError" class="mt-2 text-[13px] text-rose-300">{{ ipError }}</p>
 
         <dl class="stagger mt-4">
-          <LabelValueItem label="ip address" :value="userInfo.ipAddress" />
-          <LabelValueItem label="network" :value="facts.ispName" />
-          <LabelValueItem label="coordinates" :value="coords" />
+          <LabelValueItem label="ip address" :value="userInfo.ipAddress" redact />
+          <LabelValueItem label="network" :value="facts.ispName" redact />
+          <LabelValueItem label="coordinates" :value="coords" redact />
           <LabelValueItem label="ip time zone" :value="userInfo.ipTimezone" />
           <LabelValueItem label="clock time zone" :value="facts.jsTz" :value-class="facts.tzMismatch ? 'text-rose-300' : ''" />
           <LabelValueItem label="vpn or proxy" :value="vpnText" :value-class="facts.vpnLikely ? 'text-mint-200' : ''" />
@@ -49,6 +49,7 @@ import MapDisplay from './MapDisplay.vue';
 import ScrambleText from './ScrambleText.vue';
 import { useInView } from '../composables/useMotion';
 import LabelValueItem from './LabelValueItem.vue';
+import { vAlarm } from '../directives/alarm';
 import { useDigitalFingerprint } from '../composables/useDigitalFingerprint';
 import { useInferences } from '../composables/useInferences';
 import { useLocalContext } from '../composables/useLocalContext';

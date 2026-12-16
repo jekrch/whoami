@@ -16,7 +16,7 @@
         </div>
       </div>
       <div>
-        <p class="text-[24px] font-medium tracking-[-0.02em]" :style="{ color: ringColor }">{{ score.grade }}</p>
+        <p v-alarm="score.value < 40" class="w-fit text-[24px] font-medium tracking-[-0.02em]" :style="{ color: ringColor }">{{ score.grade }}</p>
         <p class="mt-1 max-w-lg text-[14px] text-haze">
           {{ exposures.length }} exposure{{ exposures.length === 1 ? '' : 's' }} found{{ highCount ? `, ${highCount} of them serious` : '' }}.
           The score is a rough guide, not an audit: it counts what this page could see.
@@ -28,7 +28,7 @@
     <ol class="space-y-3">
       <li v-for="(e, i) in sorted" :key="e.id" :data-track="e.title" class="tile group animate-rise p-4" :style="{ animationDelay: Math.min(i, 10) * 50 + 'ms' }">
         <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
-          <span class="chip w-fit shrink-0" :class="severityClass[e.severity]">{{ e.severity }}</span>
+          <span v-alarm="i === 0 && e.severity === 'high'" class="chip w-fit shrink-0" :class="severityClass[e.severity]">{{ e.severity }}</span>
           <div class="min-w-0">
             <p class="font-medium text-snow">{{ e.title }}</p>
             <p class="mt-1 text-[14px] text-haze">{{ e.detail }}</p>
@@ -60,13 +60,21 @@
         and <strong class="font-medium text-snow">Firefox</strong> with uBlock Origin and strict tracking protection is a good everyday middle ground.
         Then use fewer extensions, and treat every permission prompt as a real decision.
       </p>
+      <p class="mt-3 text-[14px] leading-relaxed text-haze">
+        This page also remembers your visits, in two places: localStorage and IndexedDB. Clearing just one doesn't work, because the other restores it.
+        Clearing <em class="not-italic text-snow">all</em> site data for this domain resets it. Trackers that use this trick often add a third copy on their own server, which no browser setting can clear.
+      </p>
     </div>
+
+    <ShareCard class="mt-8" />
   </SectionCard>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import SectionCard from './SectionCard.vue';
+import ShareCard from './ShareCard.vue';
+import { vAlarm } from '../directives/alarm';
 import { useInferences } from '../composables/useInferences';
 import { useCountUp, useInView } from '../composables/useMotion';
 

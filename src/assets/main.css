@@ -33,6 +33,25 @@
     -webkit-backdrop-filter: blur(18px) saturate(140%);
     box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
   }
+  /* The border catches a mint light near the pointer. useEdgeLight sets --mx
+     and --my on panels close to it; elsewhere the light sits far off-panel.
+     A 1px ring: a radial gradient masked down to the padding. */
+  .glass::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(300px circle at var(--mx, -9999px) var(--my, -9999px), rgba(124, 242, 176, 0.85), rgba(124, 242, 176, 0.18) 45%, transparent 70%);
+    -webkit-mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+    -webkit-mask-clip: content-box, border-box;
+    -webkit-mask-composite: xor;
+    mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+    mask-clip: content-box, border-box;
+    mask-composite: exclude;
+  }
   /* On touch screens, re-blurring every panel over the moving backdrop on each
      scroll frame costs phones dropped frames. A denser fill looks the same on near-black. */
   @media (hover: none) and (pointer: coarse) {
@@ -40,6 +59,9 @@
       background: rgba(12, 16, 20, 0.9);
       backdrop-filter: none;
       -webkit-backdrop-filter: none;
+    }
+    .glass::after {
+      display: none;
     }
   }
   /* A quieter tile inside a glass panel. */
@@ -137,17 +159,54 @@
 
 /* --- Motion --- */
 @layer components {
-  /* Panels wait below the fold and rise in when scrolled to (see useInView). */
-  /* A short rise with no scaling: on a fast scroll several panels are mid-rise
-     at once, and a long drift or scaled text reads as the page wobbling. */
+  /* Panels wait below the fold and are scanned in when scrolled to (see
+     useInView): a mint line sweeps down and the panel is uncovered behind it.
+     Nothing moves or scales, so several panels revealing at once on a fast
+     scroll don't read as the page wobbling. The clip reaches past the sides and
+     bottom so it never cuts the panel's shadow. */
   .reveal {
     opacity: 0;
-    transform: translateY(12px);
-    transition: opacity .6s cubic-bezier(.2,.7,.2,1), transform .7s cubic-bezier(.2,.7,.2,1);
+    clip-path: inset(0 -120px 100% -120px);
+    transition: clip-path .75s cubic-bezier(.45,0,.2,1), opacity .25s;
   }
   .reveal.is-revealed {
     opacity: 1;
-    transform: none;
+    clip-path: inset(0 -120px -120px -120px);
+  }
+  /* The scan line: drawn along the bottom edge of a panel-sized box with a glow
+     trailing above it, slid from above the panel to its bottom in step with the clip. */
+  .reveal::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(to top, rgba(220, 253, 235, 0.95) 0 1.5px, rgba(124, 242, 176, 0.14) 1.5px, transparent 80px);
+    transform: translateY(-100%);
+  }
+  .reveal.is-revealed::before {
+    animation: scan-down .75s cubic-bezier(.45,0,.2,1) both;
+  }
+
+  /* A redaction bar over sensitive text, pulled away as it decodes (ScrambleText redact). */
+  .redact-bar {
+    position: absolute;
+    inset: 0.06em -0.22em;
+    border-radius: 2px;
+    border: 1px solid rgba(124, 242, 176, 0.22);
+    background: repeating-linear-gradient(135deg, rgba(124, 242, 176, 0.2) 0 2px, transparent 2px 6px), #10161b;
+    transform-origin: right;
+    transition: transform .55s cubic-bezier(.2,.7,.2,1);
+    pointer-events: none;
+  }
+  .redact-bar.is-open {
+    transform: scaleX(0);
+  }
+
+  /* One short glitch the first time bad news comes into view (v-alarm). */
+  .alarm {
+    animation: alarm-glitch .36s steps(1);
   }
   /* Entrance animations inside a panel hold until the panel is revealed. */
   .reveal:not(.is-revealed) .animate-rise,
@@ -240,6 +299,19 @@
   }
 }
 
+@keyframes scan-down {
+  0% { transform: translateY(-100%); opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: translateY(0); opacity: 0; }
+}
+@keyframes alarm-glitch {
+  0% { text-shadow: -3px 0 #fb7185, 3px 0 #7cf2b0; transform: translateX(2px); clip-path: inset(10% 0 55% 0); }
+  16% { text-shadow: 3px 0 #fb7185, -2px 0 #7cf2b0; transform: translateX(-3px); clip-path: inset(60% 0 5% 0); }
+  33% { text-shadow: -2px 0 #fb7185, 2px 0 #7cf2b0; transform: translateX(1px); clip-path: none; }
+  50% { text-shadow: 4px 0 #fb7185, -4px 0 #7cf2b0; transform: translateX(-2px); clip-path: inset(35% 0 30% 0); }
+  66% { text-shadow: -1px 0 #fb7185, 1px 0 #7cf2b0; transform: none; clip-path: none; }
+  100% { text-shadow: none; transform: none; clip-path: none; }
+}
 @keyframes scan-x {
   from { transform: translateX(-100%); }
   to { transform: translateX(300%); }
@@ -255,7 +327,8 @@
   body.print-dossier .print-root { display: block !important; max-width: 640px; }
   .print-root * { color: #000 !important; border-color: #bbb !important; background: transparent !important; box-shadow: none !important; }
   .print-root button { display: none !important; }
-  .reveal { opacity: 1 !important; transform: none !important; }
+  .reveal { opacity: 1 !important; clip-path: none !important; }
+  .reveal::before, .glass::after, .redact-bar { display: none !important; }
   .scramble-rest { visibility: visible !important; }
   .hud { display: none !important; }
 }

@@ -10,6 +10,7 @@
         </span>
         <span v-else-if="Array.isArray(value)">{{ value.length ? value.join(', ') : 'none' }}</span>
         <span v-else-if="typeof value === 'object'" class="break-all">{{ JSON.stringify(value) }}</span>
+        <ScrambleText v-else-if="redact" :text="display" redact :delay="450" />
         <template v-else>{{ display }}</template>
       </slot>
     </dd>
@@ -18,12 +19,15 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import ScrambleText from './ScrambleText.vue';
 
 const props = defineProps<{
   label: string;
   value: any;
   valueClass?: string;
   unit?: string; // appended to plain values
+  /** Reveal the value from under a redaction bar. For the sensitive ones. */
+  redact?: boolean;
 }>();
 
 const isNully = (val: any): boolean =>

@@ -175,6 +175,12 @@ export interface HistoryState {
   navigationType: string;
   sessionDuration: string;
   sessionStart: number;
+  /** True once the stored history has been read. */
+  ready: boolean;
+  /** When the previous visit started, in ms, if it was recorded. */
+  previousVisitAt: number | null;
+  /** The store that still had the history after the other one was cleared. */
+  restoredFrom: 'localStorage' | 'IndexedDB' | null;
 }
 
 export interface GeographicDataState {

@@ -6,7 +6,7 @@ import { reactive, readonly } from 'vue';
 export type LogKind =
     | 'arrive' | 'tab' | 'focus' | 'scroll' | 'select' | 'copy' | 'paste' | 'click'
     | 'rage' | 'idle' | 'exit' | 'resize' | 'context' | 'shortcut' | 'keys'
-    | 'network' | 'permission' | 'detect' | 'info' | 'hover' | 'read';
+    | 'network' | 'permission' | 'detect' | 'info' | 'hover' | 'read' | 'shell';
 
 export interface LogEntry {
     id: number;
@@ -108,6 +108,38 @@ const formatDuration = (ms: number) => {
     return `${Math.floor(s / 60)}m ${s % 60}s`;
 };
 
+// While the tab is hidden its title and icon change, so the page is seen
+// watching from the tab strip. Coming back shows how long you were gone, then
+// the title decodes back to normal.
+const AWAY_ICON = 'data:image/svg+xml,' + encodeURIComponent(
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='#06080a'/><circle cx='16' cy='16' r='7' fill='#fb7185'/></svg>");
+const NOISE = 'abcdefghkmnopqrsuvwxyz';
+let homeTitle = '';
+let homeIcon: string | null = null;
+let titleTimer: number | undefined;
+const iconLink = () => document.querySelector<HTMLLinkElement>('link[rel~="icon"]');
+
+const markAway = () => {
+    window.clearTimeout(titleTimer);
+    homeTitle ||= document.title;
+    const link = iconLink();
+    if (link && homeIcon === null) homeIcon = link.href;
+    document.title = '● still watching';
+    if (link) link.href = AWAY_ICON;
+};
+const decodeTitle = (text: string, i = 0) => {
+    document.title = text.slice(0, i) + Array.from({ length: text.length - i }, () => NOISE[(Math.random() * NOISE.length) | 0]).join('');
+    if (i < text.length) titleTimer = window.setTimeout(() => decodeTitle(text, i + 1), 70);
+};
+const markBack = (awayMs: number) => {
+    window.clearTimeout(titleTimer);
+    const link = iconLink();
+    if (link && homeIcon) link.href = homeIcon;
+    if (!homeTitle) return;
+    document.title = `you left for ${formatDuration(awayMs)}`;
+    titleTimer = window.setTimeout(() => decodeTitle(homeTitle), 2600);
+};
+
 const describeTarget = (el: Element | null): string | null => {
     if (!el) return null;
     const clickable = el.closest('button, a, summary, label, input, select, textarea');
@@ -185,13 +217,15 @@ function start() {
             rec({ k: 'h' });
             if (!state.paused) {
                 state.tabSwitches++;
-                logEvent('tab', 'You switched to another tab or minimized the window.');
+                markAway();
+                logEvent('tab', 'You switched to another tab or minimized the window. The tab title changed to "● still watching".');
             }
         } else if (hiddenAt !== null) {
             const away = Date.now() - hiddenAt;
             hiddenAt = null;
             rec({ k: 'u' });
             markActive();
+            markBack(away);
             if (!state.paused) {
                 state.timeAwayMs += away;
                 logEvent('tab', `You came back after ${formatDuration(away)} away.`);

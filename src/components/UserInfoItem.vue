@@ -11,17 +11,23 @@
           </p>
           <h1 class="glow text-[44px] font-medium leading-none tracking-[-0.045em] text-snow sm:text-[60px]"><ScrambleText text="whoami" :active="prompt.done.value" :duration="950" /><span class="caret" aria-hidden="true"></span></h1>
           <p class="mt-3 max-w-xl animate-rise text-[15px] text-haze [animation-delay:900ms] sm:text-[17px]">Everything this page worked out about you, without asking.</p>
+          <!-- It remembers you: the visit count, read from two stores so clearing one doesn't help. -->
+          <p class="mt-2 min-h-[1.25rem] max-w-xl font-mono text-[12.5px] leading-snug sm:text-[13px]" aria-live="polite">
+            <template v-if="greeting">
+              <span class="text-mint" aria-hidden="true">› </span><span :class="returning ? 'text-mint-100' : 'text-fog'"><ScrambleText :text="greeting" :active="prompt.done.value" :delay="1150" :duration="1100" glitch-class="text-mint/70" /></span>
+            </template>
+          </p>
         </div>
         <dl class="flex flex-wrap gap-x-8 gap-y-4 font-mono">
-          <div class="animate-rise" style="animation-delay: 1000ms">
+          <div class="animate-rise" style="animation-delay: 1000ms" data-target="events logged">
             <dt class="label">events logged</dt>
             <dd class="mt-1 text-[20px] tabular-nums text-snow">{{ tracker.state.entries.length }}</dd>
           </div>
-          <div class="animate-rise" style="animation-delay: 1080ms">
+          <div class="animate-rise" style="animation-delay: 1080ms" data-target="fingerprint">
             <dt class="label">fingerprint</dt>
             <dd class="mt-1 text-[20px] tabular-nums text-snow"><ScrambleText :text="fingerprint.hash ? fingerprint.hash.slice(0, 4) + '·' + fingerprint.hash.slice(4, 8) : '…'" :duration="800" :delay="1250" /></dd>
           </div>
-          <div class="animate-rise" style="animation-delay: 1160ms">
+          <div class="animate-rise" style="animation-delay: 1160ms" data-target="privacy score">
             <dt class="label">privacy score</dt>
             <dd class="mt-1 text-[20px] tabular-nums">
               <a v-if="!isLoading" href="#section-score" @click.prevent="go('section-score')" class="text-snow underline decoration-white/20 underline-offset-4 transition-colors hover:decoration-mint">{{ shownScore }}<span class="text-fog">/100</span></a>
@@ -37,17 +43,29 @@
         <section v-if="isLoading" class="glass relative flex flex-col items-start overflow-hidden px-5 py-7 sm:px-7" aria-live="polite">
           <p class="label"><span class="text-mint">02–12</span> <span class="text-white/20" aria-hidden="true">/</span> reading</p>
           <p class="mt-2 text-[22px] font-medium tracking-[-0.02em] text-snow">Reading your browser<span class="caret" aria-hidden="true"></span></p>
-          <p class="mt-2 text-[14px] text-haze">Fonts, graphics, audio, screen, network and your IP address. This takes a second or two.</p>
-          <ul class="mt-5 w-full space-y-1.5 font-mono text-[12.5px]" aria-hidden="true">
-            <li v-for="(probe, i) in probes" :key="probe[0]" class="flex animate-rise gap-3" :style="{ animationDelay: 120 + i * 110 + 'ms' }">
-              <span class="w-3 text-mint">{{ SPIN[(spin + i) % SPIN.length] }}</span>
-              <span class="w-16 shrink-0 text-haze">{{ probe[0] }}</span>
-              <span class="truncate text-fog">{{ probe[1] }}</span>
+          <p class="mt-2 max-w-2xl text-[14px] text-haze">Each signal narrows down who you are. About 33 bits is enough to pick one person out of the 8 billion alive.</p>
+
+          <div class="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1" aria-hidden="true">
+            <span class="label">one in</span>
+            <span class="font-mono text-[30px] font-medium leading-none tabular-nums tracking-[-0.02em] transition-colors duration-500 sm:text-[38px]"
+                  :class="unique ? 'glow text-mint' : 'text-snow'">{{ oneInShown }}</span>
+            <span v-if="unique" class="animate-rise font-mono text-[12.5px] text-mint">unique among 8 billion people</span>
+          </div>
+          <div class="relative mt-4 h-2 w-full rounded-sm bg-white/[0.06]" aria-hidden="true">
+            <div class="absolute inset-y-0 left-0 rounded-sm bg-gradient-to-r from-mint/30 to-mint shadow-[0_0_14px_rgba(124,242,176,.5)]"
+                 :style="{ width: (bitsShown / BITS_MAX) * 100 + '%' }"></div>
+            <span class="absolute -inset-y-1.5 w-px bg-rose-400" :style="{ left: (UNIQUE_BITS / BITS_MAX) * 100 + '%' }"></span>
+          </div>
+
+          <ul class="mt-6 w-full space-y-1.5 font-mono text-[12.5px]">
+            <li v-for="(probe, i) in PROBES" :key="probe.key" class="flex animate-rise gap-3" :style="{ animationDelay: 120 + i * 110 + 'ms' }">
+              <span class="w-3 shrink-0 text-mint" aria-hidden="true">{{ probes[probe.key] ? '✓' : SPIN[(spin + i) % SPIN.length] }}</span>
+              <span class="w-16 shrink-0 transition-colors" :class="probes[probe.key] ? 'text-snow' : 'text-haze'">{{ probe.label }}</span>
+              <span class="min-w-0 flex-1 truncate text-fog">{{ probe.what }}</span>
+              <span class="shrink-0 tabular-nums transition-opacity duration-300" :class="probes[probe.key] ? 'text-mint-100 opacity-100' : 'opacity-0'">+{{ probe.bits.toFixed(1) }} bits</span>
             </li>
           </ul>
-          <div class="mt-6 h-px w-full overflow-hidden bg-white/[0.06]" aria-hidden="true">
-            <div class="h-full w-1/3 animate-[scan-x_1.4s_cubic-bezier(.4,0,.2,1)_infinite] bg-gradient-to-r from-transparent via-mint to-transparent"></div>
-          </div>
+          <p class="mt-4 text-[12px] text-fog">Bit counts are rough estimates. The real figure depends on who else visits.</p>
         </section>
 
         <template v-else>
@@ -73,11 +91,13 @@
           </svg>
         </a>
         <p class="font-mono text-[12px] text-fog">whoami · a browser fingerprinting demo · &copy; {{ new Date().getFullYear() }}</p>
-        <p class="hidden font-mono text-[11.5px] text-fog/80 lg:block">type a section number (<kbd class="kbd">1</kbd>–<kbd class="kbd">12</kbd>) to jump to it</p>
+        <p class="hidden font-mono text-[11.5px] text-fog/80 lg:block">type a section number (<kbd class="kbd">1</kbd>–<kbd class="kbd">12</kbd>) to jump to it · press <kbd class="kbd">`</kbd> for a shell</p>
       </footer>
     </div>
 
     <LiveLog />
+    <Terminal :items="navItems" @go="go" />
+    <Reticle />
   </div>
 </template>
 
@@ -99,13 +119,16 @@ import RawData from './RawData.vue';
 import PrivacyScore from './PrivacyScore.vue';
 import LiveLog from './LiveLog.vue';
 import ScrambleText from './ScrambleText.vue';
+import Terminal from './Terminal.vue';
+import Reticle from './Reticle.vue';
 import { useDigitalFingerprint } from '../composables/useDigitalFingerprint';
 import { useBehaviorTracker } from '../composables/useBehaviorTracker';
 import { useExtensionDetection } from '../composables/useExtensionDetection';
 import { useDeviceSignals } from '../composables/useDeviceSignals';
 import { useLocalContext } from '../composables/useLocalContext';
 import { useInferences } from '../composables/useInferences';
-import { useCountUp, useTypewriter } from '../composables/useMotion';
+import { reducedMotion, useCountUp, useEdgeLight, useTypewriter } from '../composables/useMotion';
+import { PROBES, UNIQUE_BITS, formatOneIn, timeAgo } from '../entropy';
 
 // Start watching right away, so the log covers the loading screen too.
 const tracker = useBehaviorTracker();
@@ -113,23 +136,61 @@ useExtensionDetection();
 useDeviceSignals();
 useLocalContext();
 
-const { isLoading, fingerprint } = useDigitalFingerprint();
+const { isLoading, fingerprint, history: visits, probes } = useDigitalFingerprint();
+useEdgeLight();
 const { score } = useInferences();
 
 const host = location.hostname || 'localhost';
 const prompt = useTypewriter('./whoami --all', { delay: 250, speed: 42 });
 const shownScore = useCountUp(() => score.value.value, computed(() => !isLoading.value), 1600);
 
-// A boot log for the loading screen: what is being read, each with a spinner.
+// The loading screen counts up the bits each finished probe gives away, as a
+// running "one in N". It follows the real probes; nothing is slowed down for show.
 const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
-const probes = [
-  ['canvas', 'drawing hidden text and shapes'],
-  ['webgl', 'asking the GPU for its name'],
-  ['audio', 'rendering a silent waveform'],
-  ['fonts', 'measuring 60+ typefaces'],
-  ['screen', 'size, depth, pixel ratio'],
-  ['network', 'connection type and IP lookup'],
-];
+const bitsTarget = computed(() => PROBES.reduce((sum, p) => sum + (probes[p.key] ? p.bits : 0), 0));
+const BITS_MAX = Math.max(UNIQUE_BITS, PROBES.reduce((sum, p) => sum + p.bits, 0)) + 1;
+const bitsShown = ref(0);
+let bitsRaf = 0;
+watch(bitsTarget, (to) => {
+  cancelAnimationFrame(bitsRaf);
+  if (reducedMotion()) { bitsShown.value = to; return; }
+  const from = bitsShown.value;
+  const start = performance.now();
+  const step = (now: number) => {
+    const p = Math.min(1, (now - start) / 450);
+    bitsShown.value = from + (to - from) * (1 - (1 - p) ** 3);
+    if (p < 1) bitsRaf = requestAnimationFrame(step);
+  };
+  bitsRaf = requestAnimationFrame(step);
+}, { immediate: true });
+const oneInShown = computed(() => formatOneIn(bitsShown.value));
+const unique = computed(() => bitsShown.value >= UNIQUE_BITS);
+
+// The line under the title: a first visit, or a return the page recognized.
+const returning = computed(() => visits.ready && visits.visitCount > 1);
+const greeting = computed(() => {
+  if (!visits.ready) return '';
+  if (visits.visitCount <= 1) return 'first visit. this browser is now remembered.';
+  const parts = [`welcome back. visit ${visits.visitCount}`];
+  if (visits.previousVisitAt) parts.push(`last seen ${timeAgo(Date.now() - visits.previousVisitAt)}`);
+  if (visits.restoredFrom) parts.push(`restored from ${visits.restoredFrom}`);
+  return parts.join(' · ');
+});
+
+// For whoever opens DevTools.
+watch(() => fingerprint.hash, (hash) => {
+  if (!hash) return;
+  console.log('%c> %cwhoami%c_', 'color:#7cf2b0;font:500 18px monospace', 'color:#f2f5f7;font:500 18px sans-serif', 'color:#7cf2b0;font:500 18px sans-serif');
+  console.log(
+    `%cYou opened DevTools. Of course you did.\n\n` +
+    `fingerprint  ${hash}\n` +
+    `visit        ${visits.visitCount}\n` +
+    `events       ${tracker.state.entries.length} logged so far, and counting\n` +
+    `source       https://github.com/jekrch/whoami\n\n` +
+    'Press ` on the page for a shell.',
+    'color:#b5bec7;font:12px/1.6 monospace');
+}, { once: true });
+
 const spin = ref(0);
 let spinTimer: number | undefined;
 watch(isLoading, (loading) => {

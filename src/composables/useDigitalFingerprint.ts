@@ -13,6 +13,8 @@ import type {
     AccessibilityFeaturesState,
     HistoryState,
 } from '../types';
+import { logEvent } from './useBehaviorTracker';
+import type { ProbeKey } from '../entropy';
 
 // Add new types
 interface CanvasFingerprintState {
@@ -219,7 +221,13 @@ function createDigitalFingerprint() {
     const history = reactive<HistoryState>({
         firstVisit: 'First visit', lastVisit: 'N/A', visitCount: 1,
         referrer: typeof document !== 'undefined' ? document.referrer : '',
-        navigationType: 'N/A', sessionDuration: '0:00', sessionStart: Date.now()
+        navigationType: 'N/A', sessionDuration: '0:00', sessionStart: Date.now(),
+        ready: false, previousVisitAt: null, restoredFrom: null,
+    });
+
+    // Which of the loading screen's probes have finished, so it can show real progress.
+    const probes = reactive<Record<ProbeKey, boolean>>({
+        screen: false, network: false, canvas: false, audio: false, webgl: false, fonts: false,
     });
 
     // New enhanced fingerprinting states
@@ -851,27 +859,84 @@ function createDigitalFingerprint() {
         );
     };
 
-    const initializeVisitHistory = () => {
-        if (typeof localStorage === 'undefined') return;
+    // The visit record is kept in two places. Clearing one (the usual "clear
+    // cookies and site data" for one store, or a script that wipes localStorage)
+    // leaves the other, which then restores it: the trick "evercookies" use.
+    type VisitRecord = {
+        firstVisit: string; lastVisit: string; visitCount: number;
+        firstVisitAt?: number; lastVisitAt?: number;
+        /** Written by a version that keeps both copies. */
+        mirrored?: boolean;
+    };
+    const VISIT_KEY = 'whoami_visit_history';
+
+    // Reads the IndexedDB copy, or writes it when a record is given. Resolves
+    // undefined if IndexedDB is missing, blocked or slow.
+    const idbVisit = (rec?: VisitRecord) => new Promise<VisitRecord | undefined>((resolve) => {
+        if (typeof indexedDB === 'undefined') return resolve(undefined);
+        const timer = setTimeout(() => resolve(undefined), 1500);
+        const done = (v: VisitRecord | undefined) => { clearTimeout(timer); resolve(v); };
         try {
-            const storageKey = 'whoami_visit_history';
-            const storedHistory = localStorage.getItem(storageKey);
-            if (storedHistory) {
-                const parsedHistory = JSON.parse(storedHistory);
-                history.firstVisit = parsedHistory.firstVisit || new Date().toLocaleString();
-                history.lastVisit = parsedHistory.lastVisit || 'N/A';
-                history.visitCount = (parsedHistory.visitCount || 0) + 1;
-            } else {
-                history.firstVisit = new Date().toLocaleString();
-            }
-            const now = new Date().toLocaleString();
-            localStorage.setItem(storageKey, JSON.stringify({
-                firstVisit: history.firstVisit, lastVisit: now, visitCount: history.visitCount
-            }));
-            history.navigationType = getNavigationType();
-            history.sessionStart = Date.now();
-            setInterval(() => { history.sessionDuration = formatSessionDuration(history.sessionStart); }, 1000);
-        } catch (e) { console.warn('Unable to access localStorage for visit history:', e); }
+            const req = indexedDB.open('whoami', 1);
+            req.onupgradeneeded = () => req.result.createObjectStore('kv');
+            req.onerror = () => done(undefined);
+            req.onsuccess = () => {
+                const db = req.result;
+                try {
+                    const store = db.transaction('kv', rec ? 'readwrite' : 'readonly').objectStore('kv');
+                    const op = rec ? store.put(rec, VISIT_KEY) : store.get(VISIT_KEY);
+                    op.onsuccess = () => done(rec ?? (op.result as VisitRecord | undefined));
+                    op.onerror = () => done(undefined);
+                } catch { done(undefined); }
+                db.close();
+            };
+        } catch { done(undefined); }
+    });
+
+    const initializeVisitHistory = async () => {
+        history.navigationType = getNavigationType();
+        history.sessionStart = Date.now();
+        setInterval(() => { history.sessionDuration = formatSessionDuration(history.sessionStart); }, 1000);
+
+        let local: VisitRecord | null = null;
+        let localOk = true;
+        try {
+            const raw = localStorage.getItem(VISIT_KEY);
+            local = raw ? JSON.parse(raw) : null;
+        } catch { localOk = false; }
+        const idb = await idbVisit();
+
+        if (!local && idb) history.restoredFrom = 'IndexedDB';
+        else if (local?.mirrored && !idb && typeof indexedDB !== 'undefined') history.restoredFrom = 'localStorage';
+
+        const prev = local || idb || null;
+        const now = Date.now();
+        const stamp = new Date(now).toLocaleString();
+        if (prev) {
+            history.firstVisit = prev.firstVisit || stamp;
+            history.lastVisit = prev.lastVisit || 'N/A';
+            history.visitCount = (prev.visitCount || 0) + 1;
+            history.previousVisitAt = prev.lastVisitAt ?? null;
+        } else {
+            history.firstVisit = stamp;
+        }
+        history.ready = true;
+
+        const rec: VisitRecord = {
+            firstVisit: history.firstVisit, lastVisit: stamp, visitCount: history.visitCount,
+            firstVisitAt: prev?.firstVisitAt ?? now, lastVisitAt: now, mirrored: true,
+        };
+        if (localOk) {
+            try { localStorage.setItem(VISIT_KEY, JSON.stringify(rec)); } catch { /* full or blocked */ }
+        }
+        await idbVisit(rec);
+
+        if (history.restoredFrom) {
+            const cleared = history.restoredFrom === 'IndexedDB' ? 'localStorage' : 'IndexedDB';
+            logEvent('detect', `Your ${cleared} was empty, but ${history.restoredFrom} still remembered you: visit ${history.visitCount}. Both copies are back.`);
+        } else if (history.visitCount > 1) {
+            logEvent('detect', `Recognized you from a previous visit. This is visit ${history.visitCount}.`);
+        }
     };
 
     const checkMediaSupport = () => {
@@ -1041,6 +1106,12 @@ function createDigitalFingerprint() {
             return;
         }
 
+        probes.screen = true;
+        initializeVisitHistory().catch((e) => {
+            console.warn('Unable to read visit history:', e);
+            history.ready = true;
+        });
+
         // Fetch IP Information
         try {
             const geo = await lookupIP();
@@ -1055,6 +1126,7 @@ function createDigitalFingerprint() {
             ipError.value = `Could not load IP information: ${error?.message}`;
             userInfo.ipAddress = 'Error fetching';
         }
+        probes.network = true;
 
         // User Agent Data
         if ('userAgentData' in navigator) {
@@ -1153,8 +1225,11 @@ function createDigitalFingerprint() {
         
         // New fingerprinting techniques
         canvasFingerprint.fingerprint = (await safely('Canvas', getCanvasFingerprint)) ?? canvasFingerprint.fingerprint;
+        probes.canvas = true;
         audioFingerprint.fingerprint = (await safely('Audio', getAudioFingerprint)) ?? audioFingerprint.fingerprint;
+        probes.audio = true;
         await safely('WebGL fingerprint', getWebGLFingerprint);
+        probes.webgl = true;
         await safely('Timezone', getTimezoneInfo);
         await safely('Media devices', getMediaDevices);
         localIPs.value = (await safely('WebRTC local IPs', getLocalIPs)) ?? [];
@@ -1175,9 +1250,9 @@ function createDigitalFingerprint() {
         security.incognito = (await safely('Incognito', detectIncognito)) ?? false;
         security.adBlocker = (await safely('Ad blocker', detectAdBlocker)) ?? false;
         await safely('Fonts', checkCommonFonts);
+        probes.fonts = true;
         await safely('Accessibility', checkAccessibilityPreferences);
         a11y.screenReader = (await safely('Screen reader', detectScreenReader)) ?? a11y.screenReader;
-        await safely('Visit history', initializeVisitHistory);
 
         // Generate the fingerprint hash
         fingerprint.components = {
@@ -1256,6 +1331,7 @@ function createDigitalFingerprint() {
         fonts: readonly(fonts), 
         a11y: readonly(a11y), 
         history: readonly(history),
+        probes: readonly(probes),
         // New enhanced fingerprinting data
         canvasFingerprint: readonly(canvasFingerprint),
         audioFingerprint: readonly(audioFingerprint),

@@ -1,6 +1,7 @@
 // Small motion helpers shared by the page. Every one of them settles instantly
 // when the visitor asks for reduced motion.
 import { onMounted, onUnmounted, reactive, ref, shallowRef, watch, type Ref } from 'vue';
+import { tick as soundTick } from './useSound';
 
 export const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -18,10 +19,41 @@ const observer = () =>
     { rootMargin: '0px 0px -12% 0px', threshold: 0 },
   ));
 
+// A backstop for the observer. Panels wait clipped to nothing (.reveal), and
+// Chrome counts a target's own clip-path, so a hidden panel only "intersects"
+// along its top edge. Landing in the middle of a tall one (a deep link, a
+// reload mid-page, a jump from the shell) would never reveal it. So while any
+// panel is waiting, a scroll also checks the waiting panels' real boxes.
+const waiting = new Set<Element>();
+let checkRaf = 0;
+const check = () => {
+  checkRaf = 0;
+  const line = window.innerHeight * 0.88;
+  for (const el of waiting) {
+    const r = el.getBoundingClientRect();
+    if (r.top < line && r.bottom > 0) onSeen.get(el)?.();
+  }
+};
+const queueCheck = () => { if (!checkRaf) checkRaf = requestAnimationFrame(check); };
+const watchWaiting = (on: boolean) => {
+  if (on) {
+    window.addEventListener('scroll', queueCheck, { passive: true });
+    window.addEventListener('resize', queueCheck, { passive: true });
+  } else {
+    window.removeEventListener('scroll', queueCheck);
+    window.removeEventListener('resize', queueCheck);
+  }
+};
+
 /** True once the element has scrolled into view. It never goes back to false. */
 export function useInView(target: Ref<Element | null>) {
   const seen = ref(false);
   let el: Element | null = null;
+  const forget = (node: Element) => {
+    io?.unobserve(node);
+    onSeen.delete(node);
+    if (waiting.delete(node) && !waiting.size) watchWaiting(false);
+  };
   onMounted(() => {
     el = target.value;
     if (!el || typeof IntersectionObserver === 'undefined' || reducedMotion()) {
@@ -31,15 +63,15 @@ export function useInView(target: Ref<Element | null>) {
     const node = el;
     onSeen.set(node, () => {
       seen.value = true;
-      observer().unobserve(node);
-      onSeen.delete(node);
+      forget(node);
     });
     observer().observe(node);
+    if (!waiting.size) watchWaiting(true);
+    waiting.add(node);
+    queueCheck();
   });
   onUnmounted(() => {
-    if (!el) return;
-    io?.unobserve(el);
-    onSeen.delete(el);
+    if (el) forget(el);
   });
   return seen;
 }
@@ -101,7 +133,8 @@ const noise = (s: string) =>
  * part is still rendered (invisibly) so the layout never jumps.
  */
 export function useScramble(source: () => string, active: Ref<boolean>, duration?: number, delay = 0) {
-  const out = reactive({ done: '', glitch: '', rest: source() });
+  // started: the decode has begun (a redaction bar over the text pulls away then).
+  const out = reactive({ done: '', glitch: '', rest: source(), started: false });
   let raf = 0;
   // When `active` last turned on. The effect waits `delay` ms past it: most
   // scrambles sit in a panel that is still fading in, and starting together
@@ -112,11 +145,11 @@ export function useScramble(source: () => string, active: Ref<boolean>, duration
   const run = (text: string, on: boolean) => {
     cancelAnimationFrame(raf);
     if (!on) {
-      Object.assign(out, { done: '', glitch: '', rest: text });
+      Object.assign(out, { done: '', glitch: '', rest: text, started: false });
       return;
     }
     if (!text || reducedMotion()) {
-      Object.assign(out, { done: text, glitch: '', rest: '' });
+      Object.assign(out, { done: text, glitch: '', rest: '', started: true });
       return;
     }
     const edge = Math.min(6, Math.max(2, Math.round(text.length / 4)));
@@ -124,9 +157,10 @@ export function useScramble(source: () => string, active: Ref<boolean>, duration
     const start = Math.max(performance.now(), activeAt + delay);
     let swapped = 0;
     let span = '';
-    Object.assign(out, { done: '', glitch: '', rest: text });
+    Object.assign(out, { done: '', glitch: '', rest: text, started: false });
     const tick = (now: number) => {
       if (now < start) { raf = requestAnimationFrame(tick); return; }
+      out.started = true;
       const p = Math.min(1, (now - start) / ms);
       // Ease in and out, so the decoding edge moves at an even pace instead of
       // racing through the first half.
@@ -140,6 +174,7 @@ export function useScramble(source: () => string, active: Ref<boolean>, duration
         span = next;
         out.glitch = noise(next);
         swapped = now;
+        if (next) soundTick();
       }
       out.done = text.slice(0, done);
       out.rest = text.slice(end);
@@ -200,4 +235,58 @@ export function useTypewriter(text: string, { delay = 0, speed = 38 } = {}) {
   });
   onUnmounted(() => window.clearTimeout(timer));
   return { typed, done };
+}
+
+// ---- Edge light ------------------------------------------------------------
+/**
+ * Glass panel borders catch a light near the pointer (see .glass::after in
+ * main.css). One listener for the page: each frame it reads every panel's box,
+ * then writes the pointer position into the ones close enough to be lit.
+ * Mouse and trackpad only.
+ */
+export function useEdgeLight() {
+  let raf = 0;
+  let x = -9999;
+  let y = -9999;
+  const REACH = 320;
+  const paint = () => {
+    raf = 0;
+    const panels = Array.from(document.querySelectorAll<HTMLElement>('.glass'));
+    // All reads first, then all writes, so the browser lays out once.
+    const boxes = panels.map(p => p.getBoundingClientRect());
+    panels.forEach((p, i) => {
+      const r = boxes[i];
+      const near = x > r.left - REACH && x < r.right + REACH && y > r.top - REACH && y < r.bottom + REACH;
+      if (near) {
+        p.style.setProperty('--mx', `${Math.round(x - r.left)}px`);
+        p.style.setProperty('--my', `${Math.round(y - r.top)}px`);
+        p.dataset.lit = '';
+      } else if (p.dataset.lit !== undefined) {
+        p.style.removeProperty('--mx');
+        p.style.removeProperty('--my');
+        delete p.dataset.lit;
+      }
+    });
+  };
+  const queue = () => { if (!raf) raf = requestAnimationFrame(paint); };
+  const onMove = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+    x = e.clientX; y = e.clientY; queue();
+  };
+  const onLeave = () => { x = -9999; y = -9999; queue(); };
+  let on = false;
+  onMounted(() => {
+    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches || reducedMotion()) return;
+    on = true;
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('scroll', queue, { passive: true });
+    document.documentElement.addEventListener('pointerleave', onLeave);
+  });
+  onUnmounted(() => {
+    if (!on) return;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('scroll', queue);
+    document.documentElement.removeEventListener('pointerleave', onLeave);
+    cancelAnimationFrame(raf);
+  });
 }

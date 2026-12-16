@@ -9,6 +9,23 @@
       <span class="ml-auto font-mono text-[12px] tabular-nums text-fog lg:hidden">
         on page <span class="text-snow">{{ elapsed }}</span>
       </span>
+      <div class="-mr-2 flex items-center lg:order-last lg:ml-1 lg:mr-0">
+        <button @click="sound.toggle" :aria-pressed="sound.enabled.value" :aria-label="sound.enabled.value ? 'Turn sound off' : 'Turn sound on'"
+                :title="sound.enabled.value ? 'Sound on' : 'Sound off'"
+                class="flex h-11 w-10 items-center justify-center transition-colors duration-200"
+                :class="sound.enabled.value ? 'text-mint' : 'text-fog hover:text-haze'">
+          <svg class="h-[17px] w-[17px]" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+            <template v-if="sound.enabled.value"><path d="M15.5 9a4 4 0 010 6" /><path d="M18 6.5a7.5 7.5 0 010 11" /></template>
+            <template v-else><path d="M16 10l4 4M20 10l-4 4" /></template>
+          </svg>
+        </button>
+        <button @click="shell.toggle()" :aria-expanded="shell.open.value" aria-label="Open the shell" title="Shell (press `)"
+                class="group flex h-11 items-center gap-1.5 px-2 font-mono text-[12.5px] transition-colors duration-200"
+                :class="shell.open.value ? 'text-snow' : 'text-fog hover:text-haze'">
+          <span class="text-mint/70 transition-colors group-hover:text-mint" aria-hidden="true">&gt;_</span><span class="hidden sm:inline">shell</span><kbd class="kbd hidden lg:inline-block">`</kbd>
+        </button>
+      </div>
       <nav aria-label="Sections" class="relative -mx-4 w-[calc(100%+2rem)] min-w-0 lg:mx-0 lg:w-auto lg:flex-1">
         <div ref="track" @scroll.passive="edges" class="no-scrollbar relative flex gap-1 overflow-x-auto lg:gap-0.5 scroll-smooth px-2 lg:px-0">
           <a v-for="item in items" :key="item.id" :href="'#' + item.id" :ref="el => setRef(item.id, el)"
@@ -33,6 +50,8 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, reactive, ref, watch, computed } from 'vue';
 import { useBehaviorTracker } from '../composables/useBehaviorTracker';
+import { useSound } from '../composables/useSound';
+import { useShell } from '../composables/useShell';
 
 const props = defineProps<{
   items: Array<{ id: string; label: string; num: string }>;
@@ -41,6 +60,8 @@ const props = defineProps<{
 const emit = defineEmits<{ go: [id: string] }>();
 
 const { state } = useBehaviorTracker();
+const sound = useSound();
+const shell = useShell();
 const now = ref(Date.now());
 const elapsed = computed(() => {
   const s = Math.max(0, Math.floor((now.value - state.startedAt) / 1000));
