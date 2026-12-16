@@ -1,7 +1,6 @@
 <template>
   <section :id="id" ref="root" class="glass reveal overflow-hidden" :class="{ 'is-revealed': revealed }">
     <span class="hud" aria-hidden="true"></span>
-    <span class="sweep" aria-hidden="true"></span>
     <header class="relative border-b border-white/[0.07] px-4 pb-4 pt-5 sm:px-7 sm:pb-5 sm:pt-6">
       <p class="label flex items-center gap-2">
         <span class="text-mint">{{ num }}</span>

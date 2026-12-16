@@ -175,4 +175,7 @@ onUnmounted(() => {
 <style scoped>
 /* Rows slide when the ranking changes. */
 .rank-move { transition: transform .6s cubic-bezier(.2,.7,.2,1); }
+/* A row on its way out leaves the flow at once, so the list never holds an
+   extra row (and grows) while the new one is already in place. */
+.rank-leave-active { position: absolute; left: 0; right: 0; opacity: 0; transition: opacity .25s; }
 </style>

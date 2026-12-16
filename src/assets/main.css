@@ -138,10 +138,12 @@
 /* --- Motion --- */
 @layer components {
   /* Panels wait below the fold and rise in when scrolled to (see useInView). */
+  /* A short rise with no scaling: on a fast scroll several panels are mid-rise
+     at once, and a long drift or scaled text reads as the page wobbling. */
   .reveal {
     opacity: 0;
-    transform: translateY(28px) scale(0.985);
-    transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform 1s cubic-bezier(.2,.7,.2,1);
+    transform: translateY(12px);
+    transition: opacity .6s cubic-bezier(.2,.7,.2,1), transform .7s cubic-bezier(.2,.7,.2,1);
   }
   .reveal.is-revealed {
     opacity: 1;
@@ -204,21 +206,6 @@
     opacity: 1;
   }
 
-  /* A single scan line that passes down a panel as it is revealed. */
-  .sweep {
-    position: absolute;
-    inset-inline: 0;
-    top: -80px;
-    height: 80px;
-    pointer-events: none;
-    z-index: 1;
-    opacity: 0;
-    background: linear-gradient(to bottom, transparent, rgba(124, 242, 176, 0.025) 85%, rgba(124, 242, 176, 0.2) 99%, transparent);
-  }
-  .is-revealed > .sweep {
-    animation: sweep 1.8s .1s cubic-bezier(.4,0,.2,1) both;
-  }
-
   /* The header rule draws in from the left. */
   .rule {
     position: absolute;
@@ -246,11 +233,6 @@
   }
 }
 
-@keyframes sweep {
-  0% { top: -80px; opacity: 0; }
-  15% { opacity: 0.8; }
-  100% { top: 100%; opacity: 0; }
-}
 @keyframes scan-x {
   from { transform: translateX(-100%); }
   to { transform: translateX(300%); }
@@ -263,7 +245,7 @@
 @media print {
   .reveal { opacity: 1 !important; transform: none !important; }
   .scramble-rest { color: inherit !important; }
-  .hud, .sweep { display: none !important; }
+  .hud { display: none !important; }
 }
 
 /* --- Leaflet, dark --- */

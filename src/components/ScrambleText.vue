@@ -1,6 +1,9 @@
 <template>
-  <!-- Screen readers get the plain text; the decoding effect is decoration. -->
-  <span class="sr-only">{{ text }}</span><span aria-hidden="true"><span>{{ s.done }}</span><span :class="glitchClass">{{ s.glitch }}</span><span class="scramble-rest">{{ s.rest }}</span></span>
+  <!-- Screen readers get the plain text; the decoding effect is decoration.
+       An invisible copy of the real text sets the size and line breaks, and the
+       effect is drawn over it: the random glyphs are wider than the letters they
+       stand in for, and in flow they made lines wrap and unwrap as they flickered. -->
+  <span class="sr-only">{{ text }}</span><span class="relative inline-block max-w-full" aria-hidden="true"><span class="invisible">{{ text }}</span><span class="absolute left-0 top-0 -right-0.5"><span>{{ s.done }}</span><span :class="glitchClass">{{ s.glitch }}</span><span class="scramble-rest">{{ s.rest }}</span></span></span>
 </template>
 
 <script setup lang="ts">

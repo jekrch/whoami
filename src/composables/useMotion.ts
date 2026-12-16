@@ -44,28 +44,39 @@ export function useInView(target: Ref<Element | null>) {
   return seen;
 }
 
-// ---- Held off screen ------------------------------------------------------
+// ---- Below the fold -------------------------------------------------------
 /**
- * A copy of `source` that only takes new values while `target` is on screen.
- * Live content that grows or rewraps above the reader pushes the whole page
- * down, and browsers without scroll anchoring (Safari, so every iPhone) show
- * that as a jump mid-scroll. Holding the old value until it's back in view
- * keeps those changes where the reader can see them.
+ * A copy of `source` that only takes new values while `target` ends below the
+ * bottom of the screen. Live content that grows or rewraps moves everything
+ * after it, so a change is only safe where it pushes content the reader hasn't
+ * reached yet. Anywhere else (on screen, or scrolled past) the old value holds,
+ * and the newest one lands once the reader is back above the block's end.
  */
-export function useHeldOffscreen<T>(source: () => T, target: Ref<Element | null>): Ref<T> {
+export function useBelowFold<T>(source: () => T, target: Ref<Element | null>): Ref<T> {
   const held = shallowRef(source()) as Ref<T>;
-  let visible = true;
-  let watcher: IntersectionObserver | null = null;
-  watch(source, (v) => { if (visible) held.value = v; });
+  let pending = false;
+  let raf = 0;
+  const safe = () => {
+    const el = target.value;
+    return !el || el.getBoundingClientRect().bottom > window.innerHeight;
+  };
+  const settle = () => {
+    raf = 0;
+    if (!pending || !safe()) return;
+    pending = false;
+    held.value = source();
+  };
+  const onScroll = () => { if (pending && !raf) raf = requestAnimationFrame(settle); };
+  watch(source, () => { pending = true; settle(); });
   onMounted(() => {
-    if (!target.value || typeof IntersectionObserver === 'undefined') return;
-    watcher = new IntersectionObserver(([e]) => {
-      visible = e.isIntersecting;
-      if (visible) held.value = source();
-    });
-    watcher.observe(target.value);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
   });
-  onUnmounted(() => watcher?.disconnect());
+  onUnmounted(() => {
+    window.removeEventListener('scroll', onScroll);
+    window.removeEventListener('resize', onScroll);
+    cancelAnimationFrame(raf);
+  });
   return held;
 }
 

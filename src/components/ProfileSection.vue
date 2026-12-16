@@ -58,18 +58,19 @@ import { computed, ref } from 'vue';
 import SectionCard from './SectionCard.vue';
 import Collapse from './Collapse.vue';
 import { useInferences } from '../composables/useInferences';
-import { useCountUp, useHeldOffscreen, useInView } from '../composables/useMotion';
+import { useBelowFold, useCountUp, useInView } from '../composables/useMotion';
 
 const live = useInferences();
 const score = live.score;
 
-// The narrative and the cards keep updating as you browse. Off screen they
-// hold still, so a new card or a rewrapped line doesn't shove the page around.
+// The narrative and the cards keep updating as you browse. They only take the
+// update while their end is below the screen, so a new card or a rewrapped
+// line never moves anything you're looking at.
 const narrativeEl = ref<HTMLElement | null>(null);
 const gridEl = ref<HTMLElement | null>(null);
-const narrative = useHeldOffscreen(() => live.narrative.value, narrativeEl);
-const inferences = useHeldOffscreen(() => live.inferences.value, gridEl);
-const segments = useHeldOffscreen(() => live.segments.value, gridEl);
+const narrative = useBelowFold(() => live.narrative.value, narrativeEl);
+const inferences = useBelowFold(() => live.inferences.value, gridEl);
+const segments = useBelowFold(() => live.segments.value, gridEl);
 
 const scoreTile = ref<HTMLElement | null>(null);
 const shownScore = useCountUp(() => score.value.value, useInView(scoreTile), 1600);

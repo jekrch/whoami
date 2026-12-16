@@ -15,23 +15,32 @@
 </template>
 
 <style scoped>
+/* A full-height box that slides down with the line drawn along its top edge:
+   moving it by transform stays off the layout path, where animating top didn't. */
 .glyph-scan {
   position: absolute;
   inset-inline: -6px;
   top: 0;
-  height: 2px;
+  bottom: 0;
   pointer-events: none;
-  border-radius: 2px;
-  background: linear-gradient(90deg, transparent, #dcfdeb, transparent);
-  box-shadow: 0 0 14px 2px rgba(124, 242, 176, 0.5);
   opacity: 0;
   animation: glyph-scan 5s 1.4s cubic-bezier(.45, 0, .55, 1) infinite;
 }
+.glyph-scan::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #dcfdeb, transparent);
+  box-shadow: 0 0 14px 2px rgba(124, 242, 176, 0.5);
+}
 @keyframes glyph-scan {
-  0% { top: 0; opacity: 0; }
+  0% { transform: translateY(0); opacity: 0; }
   6% { opacity: 0.9; }
-  34% { top: 100%; opacity: 0.9; }
-  40%, 100% { top: 100%; opacity: 0; }
+  34% { transform: translateY(100%); opacity: 0.9; }
+  40%, 100% { transform: translateY(100%); opacity: 0; }
 }
 </style>
 
