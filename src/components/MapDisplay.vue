@@ -6,6 +6,7 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue';
 import 'leaflet/dist/leaflet.css';
 import L, { Map as LeafletMap, Marker as LeafletMarker, LayerGroup } from 'leaflet';
+import { TILE_URL, WORLD_ZOOM } from '../mapTiles';
 
 const props = withDefaults(defineProps<{
   latitude?: number | null;
@@ -15,6 +16,9 @@ const props = withDefaults(defineProps<{
   height?: number;
   // Start on the whole world and fly in once the location is known.
   flyIn?: boolean;
+  // With flyIn: stay on the world view while this is true. The flight is
+  // smooth only when nothing else is busy on the main thread.
+  hold?: boolean;
   // Optional second point: a precise GPS fix to compare with the IP-based guess.
   preciseLatitude?: number | null;
   preciseLongitude?: number | null;
@@ -25,6 +29,7 @@ const props = withDefaults(defineProps<{
   zoomLevel: 11,
   height: undefined,
   flyIn: false,
+  hold: false,
   preciseLatitude: null,
   preciseLongitude: null,
   preciseAccuracy: null,
@@ -65,6 +70,7 @@ const frame = (animate: boolean) => {
     return;
   }
   if (!hasPoint()) return;
+  if (animate && props.hold && !reducedMotion()) return;
   const at = L.latLng(props.latitude!, props.longitude!);
   if (animate && !reducedMotion()) {
     window.clearTimeout(flyTimer);
@@ -106,13 +112,13 @@ onMounted(() => {
   });
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   // OpenStreetMap's standard tiles, darkened in CSS (see .leaflet-tile-pane in main.css).
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  L.tileLayer(TILE_URL, {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   }).addTo(map);
 
   if (hasPoint() && !props.flyIn) map.setView([props.latitude!, props.longitude!], props.zoomLevel);
-  else map.setView(hasPoint() ? [props.latitude!, props.longitude!] : [25, 0], 2);
+  else map.setView(hasPoint() ? [props.latitude!, props.longitude!] : [25, 0], WORLD_ZOOM);
   placeMarker();
   frame(props.flyIn);
 
@@ -123,6 +129,10 @@ onMounted(() => {
 watch(() => [props.latitude, props.longitude], () => {
   placeMarker();
   frame(props.flyIn);
+});
+
+watch(() => props.hold, (held) => {
+  if (!held && props.flyIn) frame(true);
 });
 
 watch(() => [props.preciseLatitude, props.preciseLongitude, props.preciseAccuracy], drawPrecise);

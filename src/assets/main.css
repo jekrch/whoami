@@ -6,6 +6,9 @@
   html {
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
+    /* Keep the scrollbar's room even before the page is long enough to need
+       it, so nothing shifts when the page mounts under the intro. */
+    scrollbar-gutter: stable;
   }
   body {
     @apply bg-ink-950 text-[#d7dde3] antialiased;

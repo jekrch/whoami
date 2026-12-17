@@ -4,7 +4,7 @@
     <span class="hud" aria-hidden="true"></span>
     <div class="relative md:min-h-[480px]">
       <div class="h-[300px] sm:h-[380px] md:absolute md:inset-0 md:h-auto">
-        <MapDisplay :latitude="userInfo.latitude ?? null" :longitude="userInfo.longitude ?? null" :zoom-level="11" fly-in />
+        <MapDisplay :latitude="userInfo.latitude ?? null" :longitude="userInfo.longitude ?? null" :zoom-level="HERO_ZOOM" fly-in :hold="isLoading || introPlaying" />
       </div>
       <!-- Darkens the map's edges so the glass panel reads. -->
       <div class="scanlines pointer-events-none absolute inset-x-0 top-0 h-[300px] shadow-[inset_0_0_90px_rgba(6,8,10,.85)] sm:h-[380px] md:inset-0 md:h-auto" aria-hidden="true"></div>
@@ -46,6 +46,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import MapDisplay from './MapDisplay.vue';
+import { HERO_ZOOM } from '../mapTiles';
+import { introPlaying } from '../intro';
 import ScrambleText from './ScrambleText.vue';
 import { useInView } from '../composables/useMotion';
 import LabelValueItem from './LabelValueItem.vue';

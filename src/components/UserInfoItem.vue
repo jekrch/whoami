@@ -6,15 +6,16 @@
     <div class="mx-auto max-w-[1180px] px-3 pb-32 sm:px-8">
       <header class="flex flex-wrap items-end justify-between gap-x-10 gap-y-6 px-1 pb-6 pt-8 sm:px-0 sm:pb-8 sm:pt-14">
         <div>
-          <p class="mb-3 font-mono text-[12.5px] text-fog sm:text-[13px]" aria-hidden="true">
-            <span class="text-mint">visitor</span><span class="text-white/30">@</span><span class="text-haze">{{ host }}</span><span class="text-white/30">:~$</span>&nbsp;<span class="text-[#e9eef2]">{{ prompt.typed.value }}</span><span v-if="!prompt.done.value" class="ml-px inline-block h-[1.05em] w-[0.55em] translate-y-[2px] bg-mint/80"></span>
+          <p id="page-prompt" class="mb-3 font-mono text-[12.5px] text-fog sm:text-[13px]" :class="{ 'opacity-0': introPlaying }" aria-hidden="true">
+            <span class="text-mint">visitor</span><span class="text-white/30">@</span><span class="text-haze">{{ HOST }}</span><span class="text-white/30">:~$</span>&nbsp;<span class="text-[#e9eef2]">{{ COMMAND }}</span>
           </p>
-          <h1 class="glow text-[44px] font-medium leading-none tracking-[-0.045em] text-snow sm:text-[60px]"><ScrambleText text="whoami" :active="prompt.done.value" :duration="950" /><span class="caret" aria-hidden="true"></span></h1>
+          <!-- The intro's prompt and title glide onto these, which stay hidden till they land. -->
+          <h1 id="page-title" class="glow text-[44px] font-medium leading-none tracking-[-0.045em] text-snow sm:text-[60px]" :class="{ 'opacity-0': introPlaying }"><template v-if="introRan">whoami</template><ScrambleText v-else text="whoami" :duration="950" /><span class="caret" aria-hidden="true"></span></h1>
           <p class="mt-3 max-w-xl animate-rise text-[15px] text-haze [animation-delay:900ms] sm:text-[17px]">Everything this page worked out about you, without asking.</p>
           <!-- It remembers you: the visit count, read from two stores so clearing one doesn't help. -->
           <p class="mt-2 min-h-[1.25rem] max-w-xl font-mono text-[12.5px] leading-snug sm:text-[13px]" aria-live="polite">
             <template v-if="greeting">
-              <span class="text-mint" aria-hidden="true">› </span><span :class="returning ? 'text-mint-100' : 'text-fog'"><ScrambleText :text="greeting" :active="prompt.done.value" :delay="1150" :duration="1100" glitch-class="text-mint/70" /></span>
+              <span class="text-mint" aria-hidden="true">› </span><span :class="returning ? 'text-mint-100' : 'text-fog'"><ScrambleText :text="greeting" :delay="1150" :duration="1100" glitch-class="text-mint/70" /></span>
             </template>
           </p>
         </div>
@@ -127,10 +128,12 @@ import { useExtensionDetection } from '../composables/useExtensionDetection';
 import { useDeviceSignals } from '../composables/useDeviceSignals';
 import { useLocalContext } from '../composables/useLocalContext';
 import { useInferences } from '../composables/useInferences';
-import { reducedMotion, useCountUp, useEdgeLight, useTypewriter } from '../composables/useMotion';
-import { PROBES, UNIQUE_BITS, formatOneIn, timeAgo } from '../entropy';
+import { useCountUp, useEdgeLight } from '../composables/useMotion';
+import { BITS_MAX, useEntropyCount } from '../composables/useEntropyCount';
+import { PROBES, UNIQUE_BITS, timeAgo } from '../entropy';
+import { COMMAND, HOST, SPIN, introPlaying } from '../intro';
 
-// Start watching right away, so the log covers the loading screen too.
+// App started these before the intro; this only reads them.
 const tracker = useBehaviorTracker();
 useExtensionDetection();
 useDeviceSignals();
@@ -140,31 +143,13 @@ const { isLoading, fingerprint, history: visits, probes } = useDigitalFingerprin
 useEdgeLight();
 const { score } = useInferences();
 
-const host = location.hostname || 'localhost';
-const prompt = useTypewriter('./whoami --all', { delay: 250, speed: 42 });
+// After the intro, the title arrives already typed; without it, it decodes in place.
+const introRan = introPlaying.value;
 const shownScore = useCountUp(() => score.value.value, computed(() => !isLoading.value), 1600);
 
-// The loading screen counts up the bits each finished probe gives away, as a
-// running "one in N". It follows the real probes; nothing is slowed down for show.
-const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
-const bitsTarget = computed(() => PROBES.reduce((sum, p) => sum + (probes[p.key] ? p.bits : 0), 0));
-const BITS_MAX = Math.max(UNIQUE_BITS, PROBES.reduce((sum, p) => sum + p.bits, 0)) + 1;
-const bitsShown = ref(0);
-let bitsRaf = 0;
-watch(bitsTarget, (to) => {
-  cancelAnimationFrame(bitsRaf);
-  if (reducedMotion()) { bitsShown.value = to; return; }
-  const from = bitsShown.value;
-  const start = performance.now();
-  const step = (now: number) => {
-    const p = Math.min(1, (now - start) / 450);
-    bitsShown.value = from + (to - from) * (1 - (1 - p) ** 3);
-    if (p < 1) bitsRaf = requestAnimationFrame(step);
-  };
-  bitsRaf = requestAnimationFrame(step);
-}, { immediate: true });
-const oneInShown = computed(() => formatOneIn(bitsShown.value));
-const unique = computed(() => bitsShown.value >= UNIQUE_BITS);
+// The loading screen, shown when the page appears before the read is done
+// (the intro was skipped or timed out, or motion is reduced).
+const { bitsShown, oneInShown, unique } = useEntropyCount();
 
 // The line under the title: a first visit, or a return the page recognized.
 const returning = computed(() => visits.ready && visits.visitCount > 1);
@@ -321,6 +306,7 @@ const observe = () => {
   }
 };
 
+// Immediate: after the intro the page usually mounts with the read already done.
 watch(isLoading, (loading) => {
   nextTick(() => {
     observe();
@@ -333,7 +319,7 @@ watch(isLoading, (loading) => {
       }
     }
   });
-});
+}, { immediate: true });
 
 onMounted(() => {
   observe();
